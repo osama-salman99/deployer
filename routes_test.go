@@ -1,0 +1,301 @@
+package main
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"sort"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/osama-salman99/deployer/authz"
+)
+
+// Every route and who may use it. A new route fails this test until it is added here,
+// so what it needs is a decision someone wrote down, not a default.
+var wantRoutes = map[string]string{
+	// Pages and reads; any other method on them needs edit.
+	"/": "view", "/apps": "view", "/settings": "view", "/api/status": "view",
+	"/api/pipelines": "view", "/api/deploy-metrics": "view", "/api/mode": "view",
+	// Changes, and the config with its secrets.
+	"/api/config": "edit", "/api/redeploy/": "edit", "/api/decommission/": "edit",
+	// What a home-screen app and GitHub need before anyone signs in.
+	"/version": "public", "/favicon.svg": "public", "/favicon.png": "public", "/apple-touch-icon.png": "public",
+	"/startup-dark.png": "public", "/brand.css": "public", "/manifest.json": "public", "/icon-192.png": "public",
+	"/icon-512.png": "public", "/icon-maskable-512.png": "public", "/hooks/github": "public", "/logout": "public",
+}
+
+func kind(r authz.RouteInfo) string {
+	switch {
+	case r.Public:
+		return "public"
+	case r.Read == authz.View && r.Write == authz.Edit:
+		return "view"
+	case r.Read == authz.Edit && r.Write == authz.Edit:
+		return "edit"
+	}
+	return fmt.Sprintf("read %q, write %q", r.Read, r.Write)
+}
+
+func TestEveryRouteDeclaresWhoMayUseIt(t *testing.T) {
+	got := map[string]string{}
+	for _, r := range newMux().Routes() {
+		if !r.Public && (!authz.ValidPrivilege(r.Read) || !authz.ValidPrivilege(r.Write)) {
+			t.Errorf("%s declares no valid privilege (read %q, write %q)", r.Pattern, r.Read, r.Write)
+		}
+		got[r.Pattern] = kind(r)
+	}
+	var diffs []string
+	for p, k := range got {
+		if wantRoutes[p] != k {
+			diffs = append(diffs, fmt.Sprintf("%s is %s, the table says %q", p, k, wantRoutes[p]))
+		}
+	}
+	for p, k := range wantRoutes {
+		if _, ok := got[p]; !ok {
+			diffs = append(diffs, fmt.Sprintf("%s (%s) is in the table but not registered", p, k))
+		}
+	}
+	sort.Strings(diffs)
+	for _, d := range diffs {
+		t.Error(d)
+	}
+	for _, r := range newLocalMux().Routes() {
+		if (r.Pattern != "/state" && r.Pattern != "/ready") || !r.Public {
+			t.Errorf("local route %+v, want only /state and /ready", r)
+		}
+	}
+}
+
+const signingKey = "routes-test-signing-key"
+
+func cookie(user string) *http.Cookie {
+	return &http.Cookie{Name: authz.CookieName, Value: authz.Mint(signingKey, "owner", user, time.Now().Add(time.Hour).Unix())}
+}
+
+// fakeMe stands in for osmosis-auth's /api/me.
+func fakeMe(t *testing.T) (url string, grant func(c *http.Cookie, user string, privs ...string)) {
+	var mu sync.Mutex
+	users := map[string]string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if c, err := r.Cookie(authz.CookieName); err == nil {
+			if body, ok := users[c.Value]; ok {
+				fmt.Fprint(w, body)
+				return
+			}
+		}
+		w.WriteHeader(http.StatusUnauthorized)
+		fmt.Fprint(w, `{"user":null,"role":null,"privileges":[]}`)
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL + "/api/me", func(c *http.Cookie, user string, privs ...string) {
+		mu.Lock()
+		defer mu.Unlock()
+		users[c.Value] = fmt.Sprintf(`{"user":%q,"owner":false,"role":"guest","privileges":["%s"]}`, user, strings.Join(privs, `","`))
+	}
+}
+
+func request(h http.Handler, method, path string, c *http.Cookie, accept string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(method, "https://deploy.example.test"+path, nil)
+	r.Header.Set("X-Forwarded-Proto", "https")
+	r.Header.Set("Sec-Fetch-Site", "same-origin")
+	if accept != "" {
+		r.Header.Set("Accept", accept)
+	}
+	if c != nil {
+		r.AddCookie(c)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
+}
+
+func concrete(pattern string) string {
+	if strings.HasSuffix(pattern, "/") && pattern != "/" {
+		return pattern + "nothing-by-this-name"
+	}
+	return pattern
+}
+
+// No /api/ route answers a caller with no cookie: Deploy has no open APIs.
+func TestNoAPIIsOpen(t *testing.T) {
+	me, _ := fakeMe(t)
+	defer authz.SetForTest(signingKey, "owner", me)()
+	mux := newMux()
+	n := 0
+	for _, r := range mux.Routes() {
+		if !strings.HasPrefix(r.Pattern, "/api/") {
+			continue
+		}
+		for _, method := range []string{"GET", "POST", "PUT"} {
+			n++
+			if w := request(mux, method, concrete(r.Pattern), nil, ""); w.Code != http.StatusUnauthorized {
+				t.Errorf("%s %s with no cookie: %d, want 401", method, r.Pattern, w.Code)
+			}
+		}
+	}
+	if n < 3*7 {
+		t.Fatalf("only %d checks: the route list is not what it should be", n)
+	}
+}
+
+func TestAnonymousPagesGoToTheSignIn(t *testing.T) {
+	me, _ := fakeMe(t)
+	defer authz.SetForTest(signingKey, "owner", me)()
+	mux := newMux()
+	for _, p := range []string{"/", "/apps", "/settings", "/no-such-page"} {
+		w := request(mux, "GET", p, nil, "text/html")
+		if w.Code != http.StatusSeeOther || !strings.HasPrefix(w.Header().Get("Location"), "https://auth.example.test/?next=https%3A%2F%2Fdeploy.example.test") {
+			t.Errorf("%s: %d to %q", p, w.Code, w.Header().Get("Location"))
+		}
+	}
+}
+
+// The owner gets in even with osmosis-auth down.
+func TestOwnerSeesEverythingWithoutOsmosisAuth(t *testing.T) {
+	defer authz.SetForTest(signingKey, "owner", "http://127.0.0.1:1/api/me")()
+	mux := newMux()
+	owner := cookie("owner")
+	for _, p := range []string{"/", "/apps", "/settings", "/api/mode", "/api/pipelines"} {
+		if w := request(mux, "GET", p, owner, "text/html"); w.Code != http.StatusOK {
+			t.Errorf("owner %s: %d", p, w.Code)
+		}
+	}
+	if w := request(mux, "GET", "/", owner, "text/html"); !strings.Contains(w.Body.String(), `<div id="osmosis-ver">dev</div>`) ||
+		!strings.Contains(w.Body.String(), "osmosis-fit.js") {
+		t.Error("the page lacks the fleet's version badge or fit script")
+	}
+	if w := request(mux, "GET", "/no-such-page", owner, "text/html"); w.Code != http.StatusNotFound {
+		t.Errorf("owner, unknown page: %d, want the 404 page", w.Code)
+	}
+	// Past the wall, the handler itself answers: an unknown app, or "only watching".
+	if w := request(mux, "POST", "/api/redeploy/nothing-by-this-name", owner, ""); w.Code != http.StatusNotFound && w.Code != http.StatusConflict {
+		t.Errorf("owner redeploy: %d, want the handler's 404 or 409", w.Code)
+	}
+}
+
+func TestOthersGetOnlyWhatTheyHold(t *testing.T) {
+	me, grant := fakeMe(t)
+	defer authz.SetForTest(signingKey, "owner", me)()
+	mux := newMux()
+	viewer, editor, healthOnly, lights := cookie("vera"), cookie("dan"), cookie("hal"), cookie("gus")
+	grant(viewer, "vera", "deploy:view")
+	grant(editor, "dan", "deploy:view", "deploy:edit")
+	grant(healthOnly, "hal", "health:view", "health:deploy")
+	grant(lights, "gus", "home-control:lights")
+
+	cases := []struct {
+		who    string
+		c      *http.Cookie
+		method string
+		path   string
+		code   int
+	}{
+		{"viewer", viewer, "GET", "/apps", 200},
+		{"viewer", viewer, "GET", "/api/status", 200},
+		{"viewer", viewer, "GET", "/api/config", 403}, // holds the GitHub token
+		{"viewer", viewer, "PUT", "/api/config", 403},
+		{"viewer", viewer, "POST", "/api/redeploy/nothing-by-this-name", 403},
+		{"viewer", viewer, "POST", "/api/decommission/nothing-by-this-name", 403},
+		{"editor", editor, "GET", "/api/config", 200},
+		{"Health's privileges only", healthOnly, "GET", "/api/status", 403},
+		{"lights only", lights, "GET", "/api/pipelines", 403},
+	}
+	for _, c := range cases {
+		if w := request(mux, c.method, c.path, c.c, ""); w.Code != c.code {
+			t.Errorf("%s %s %s: %d, want %d (%s)", c.who, c.method, c.path, w.Code, c.code, strings.TrimSpace(w.Body.String()))
+		}
+	}
+}
+
+func TestNoAccessPage(t *testing.T) {
+	me, grant := fakeMe(t)
+	defer authz.SetForTest(signingKey, "owner", me)()
+	lights := cookie("gus")
+	grant(lights, "gus", "home-control:lights")
+	w := request(newMux(), "GET", "/apps?app=x", lights, "text/html,application/xhtml+xml")
+	body := w.Body.String()
+	if w.Code != http.StatusForbidden || w.Header().Get("Content-Type") != "text/html; charset=utf-8" {
+		t.Fatalf("%d %q, want a 403 page", w.Code, w.Header().Get("Content-Type"))
+	}
+	for _, want := range []string{
+		"Deploy", `href="https://auth.example.test/logout?next=https%3A%2F%2Fdeploy.example.test%2Fapps%3Fapp%3Dx"`,
+		`<div id="osmosis-ver">`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("no-access page lacks %q", want)
+		}
+	}
+	if strings.Contains(body, "{{") || strings.Contains(body, "·") {
+		t.Error("no-access page has a placeholder or a middle dot left in it")
+	}
+}
+
+func TestWebhookIsJudgedByItsSignatureNotACookie(t *testing.T) {
+	me, _ := fakeMe(t)
+	defer authz.SetForTest(signingKey, "owner", me)()
+	w := request(newMux(), "POST", "/hooks/github", nil, "")
+	if w.Code == http.StatusOK || w.Code == http.StatusSeeOther || strings.TrimSpace(w.Body.String()) == "unauthorized" {
+		t.Fatalf("%d %q: the webhook's own check did not answer", w.Code, w.Body.String())
+	}
+}
+
+// The local port answers the VPS itself and nothing that came through a proxy or a browser.
+func TestTheLocalPortIsForTheVPSOnly(t *testing.T) {
+	mux := newLocalMux()
+	call := func(remote string, header ...string) int {
+		r := httptest.NewRequest("GET", "http://127.0.0.1:8203/state", nil)
+		r.RemoteAddr = remote
+		for i := 0; i+1 < len(header); i += 2 {
+			r.Header.Set(header[i], header[i+1])
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		return w.Code
+	}
+	if c := call("127.0.0.1:5000"); c != http.StatusOK {
+		t.Errorf("from the VPS: %d, want 200", c)
+	}
+	if c := call("203.0.113.9:5000"); c != http.StatusForbidden {
+		t.Errorf("from elsewhere: %d, want 403", c)
+	}
+	for _, h := range []string{"X-Forwarded-For", "Origin", "Sec-Fetch-Site", "Via"} {
+		if c := call("127.0.0.1:5000", h, "x"); c != http.StatusForbidden {
+			t.Errorf("from the VPS with %s: %d, want 403", h, c)
+		}
+	}
+}
+
+// Alerts go to Health's inbox with the full Deploy address, and ntfy only takes over
+// when no phone took it.
+func TestAlertsGoThroughHealth(t *testing.T) {
+	var got string
+	code := http.StatusOK
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		buf := new(strings.Builder)
+		fmt.Fprint(buf, r.Header.Get("Content-Type"), " ")
+		b := make([]byte, 512)
+		n, _ := r.Body.Read(b)
+		buf.Write(b[:n])
+		got = buf.String()
+		w.WriteHeader(code)
+	}))
+	defer srv.Close()
+	old := inboxURL
+	inboxURL = srv.URL
+	defer func() { inboxURL = old }()
+	if !sendToHealth("Deploy failed", "cart", "https://deploy.example.test/apps?app=cart") {
+		t.Fatal("a phone took it, but sendToHealth said no")
+	}
+	if !strings.Contains(got, `"url":"https://deploy.example.test/apps?app=cart"`) || !strings.HasPrefix(got, "application/json") {
+		t.Errorf("inbox got %q", got)
+	}
+	code = http.StatusServiceUnavailable
+	if sendToHealth("t", "m", "https://deploy.example.test/") {
+		t.Error("no phone took it, but sendToHealth said yes")
+	}
+}

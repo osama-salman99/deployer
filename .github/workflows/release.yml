@@ -1,0 +1,73 @@
+name: Release
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# One build of this repo at a time: each takes the next release number, so two at once could take the same.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: [self-hosted, vps]
+    steps:
+      - uses: actions/checkout@v7
+
+      # The release number is the highest existing release + 1, so the numbers have no gaps: a build
+      # that fails or is deleted does not use one up.
+      - name: Pick the release number
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Stop on a failed tag lookup (it once labelled a release "v1"); retry twice first.
+          for try in 1 2 3; do
+            refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --paginate -q '.[].ref') && break
+            [ "$try" = 3 ] && { echo "::error::could not read the release tags"; exit 1; }
+            sleep $((try * 5))
+          done
+          last=$(printf '%s\n' "$refs" | sed -n 's#^refs/tags/v\([0-9][0-9]*\)-.*#\1#p' | sort -n | tail -1)
+          echo "RELEASE_NUMBER=$(( ${last:-0} + 1 ))" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          # A self-hosted runner keeps Go's caches on its own disk.
+          cache: false
+
+      # Who may use what: every route declares a privilege or is public, nothing registers
+      # one around the wrapper, and the cookie and lookup rules hold. A release that fails
+      # them never reaches the deployer. (Only these packages: they touch nothing on the
+      # VPS, which this runner is.)
+      - name: Test access rules
+        run: go vet ./... && go test -count=1 ./authz/ ./ntfy/ .
+
+      # The asset is named per-architecture because Deploy deploys itself: the
+      # deployer picks the one matching its own runtime.GOARCH (see selfAssetPattern),
+      # so a mismatched binary would take the deployer down with it.
+      - name: Build linux/amd64
+        run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-X main.version=v${RELEASE_NUMBER}" -o deploy-linux-amd64 .
+
+      - name: Resolve tag
+        id: art
+        run: echo "tag=v${RELEASE_NUMBER}-$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+
+      # Publish the artifact's SHA-256 as an "<asset>.sha256" companion so the
+      # deployer can verify the download it installs as root (see deployer/checksum.go).
+      - name: Checksum
+        run: sha256sum deploy-linux-amd64 | awk '{print $1}' > deploy-linux-amd64.sha256
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ steps.art.outputs.tag }}" \
+            deploy-linux-amd64 \
+            deploy-linux-amd64.sha256 \
+            --title "${{ steps.art.outputs.tag }}" \
+            --generate-notes

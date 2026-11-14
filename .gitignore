@@ -1,0 +1,4 @@
+# compiled binary, produced by CI, not committed
+/deployer
+/deploy
+/deploy-linux-*

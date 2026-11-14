@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<!-- The page's own background, before anything else arrives, so iOS never shows a blank frame in the wrong colour while it opens. -->
+<style>html{background:#100D15}@media (prefers-color-scheme: light){html{background:#F4F2F8}}</style>
+<meta name="theme-color" content="#F4F2F8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#100D15" media="(prefers-color-scheme: dark)">
+<title>Not found – Deploy</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon.png">
+<link rel="stylesheet" href="/brand.css">
+<style>
+  :root { --bg:#F4F2F8; --panel:#fff; --line:#E4DFEC; --ink:#1B1724; --soft:#5D566B;
+    --primary:var(--brand-ink); --on-primary:#fff;
+    --sans:-apple-system,system-ui,"Segoe UI",Roboto,sans-serif; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#100D15; --panel:#1A1621; --line:#2E2839; --ink:#EEEAF4; --soft:#ADA6BA;
+    --primary:var(--brand); --on-primary:#1A0B33; } }
+  *,*::before,*::after { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--ink); font-family:var(--sans); font-size:17px; min-height:100vh;
+    display:flex; align-items:center; justify-content:center; padding:24px 16px; -webkit-font-smoothing:antialiased; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:24px; padding:36px 28px;
+    width:min(100%, 360px); display:flex; flex-direction:column; align-items:center; gap:12px; text-align:center; }
+  .card img { width:64px; height:64px; border-radius:15px; }
+  h1 { font-size:22px; font-weight:700; letter-spacing:-.01em; }
+  p { color:var(--soft); font-size:15px; line-height:1.45; }
+  a.btn { margin-top:8px; min-height:44px; display:inline-flex; align-items:center; padding:0 22px; border-radius:999px;
+    background:var(--primary); color:var(--on-primary); font-weight:600; font-size:17px; text-decoration:none; transition:filter .1s; }
+  @media (hover: hover) and (pointer: fine) { a.btn:hover { filter:brightness(1.08); } }
+  a.btn:active { filter:brightness(.9); transition-duration:60ms; }
+</style>
+</head>
+<body>
+<main class="card">
+  <img src="/apple-touch-icon.png" alt="">
+  <h1>Nothing here</h1>
+  <p>This page does not exist.</p>
+  <a class="btn" href="/">Back to Activity</a>
+</main>
+<script>document.addEventListener('touchstart', function () {}, { passive: true });</script>
+</body>
+</html>
