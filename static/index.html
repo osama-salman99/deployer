@@ -264,6 +264,8 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
 .set .main { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
 .set .label { font-size:17px; }
 .set .sub { font-size:13px; color:var(--soft); }
+.note { margin:8px 14px 0; font-size:13px; color:var(--soft); }
+.appsheet .why { margin-top:8px; }
 .secret { display:flex; align-items:center; gap:8px; padding:10px 14px; flex-direction:column; align-items:stretch; }
 .secret label { font-size:13px; color:var(--soft); font-weight:600; }
 .secret .in { display:flex; gap:8px; }
@@ -924,12 +926,49 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       '<button class="done" type="button" data-close>Done</button></div><div class="body">' + act +
       '<div class="card">' + facts + typ + '</div>' +
       (hist ? '<div class="section"><h2>Last pushes</h2>' + hist + '</div>' : '') +
+      deploysHTML(s) +
       (links ? '<div class="links">' + links + '</div>' : '') +
       (res ? '<div class="kv">' + (res.error ? '<span class="chip red">Stopped part-way</span>' : '<span class="chip grey">Decommissioned</span>') +
         (res.steps && res.steps.length ? '<ol class="steps">' + res.steps.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>' : '') +
         (res.error ? '<span class="fig">' + esc(res.error) + '</span>' : '') + '</div>' : '') +
       (s.enabled ? '<div class="danger-zone"><button class="btn danger" type="button" data-decom="' + esc(s.name) + '"' + (mode.active ? '' : ' disabled') + '>Decommission…</button>' + lockedWhy() + '</div>' : '') +
       '</div>';
+  }
+  // Whether Deploy installs this app's new releases (saved the moment it is switched), and its deploy settings.
+  var pendingOn = {};
+  function deploysHTML(s) {
+    if (!saved) { return ''; }
+    var on = s.name in pendingOn ? pendingOn[s.name] : s.enabled;
+    var sub = on ? 'Each new release goes on by itself' : s.tag ? 'Paused: keeps running ' + shortVer(s.tag) : 'Off';
+    return '<div class="section"><h2>Deploys</h2><div class="group">' +
+      '<div class="set"><span class="main"><span class="label">Install new releases</span><span class="sub">' + esc(sub) + '</span></span>' +
+      toggle('data-appon="' + esc(s.name) + '"' + (mode.active ? '' : ' disabled'), on, 'Install new releases for ' + label(s.name)) + '</div>' +
+      '<button class="row" type="button" data-appedit="' + esc(s.name) + '"><span class="main"><span class="name">Deploy settings</span>' +
+      '<span class="sub">' + esc(s.repo || '') + '</span></span>' + I.chev + '</button></div>' + lockedWhy() + '</div>';
+  }
+  // Saves one app's change on its own, on top of what is saved (not of unsaved edits elsewhere in Settings).
+  function saveApp(name, change) {
+    if (!saved || !mode.active) { return Promise.resolve(false); }
+    var next = clone(saved), i = -1;
+    next.services.forEach(function (x, j) { if (x.name === name) { i = j; } });
+    if (i < 0) { return Promise.resolve(false); }
+    next.services[i] = change(clone(next.services[i]));
+    return api('/api/config', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(next) }).then(function (r) {
+      if (r.status === 204 || r.ok) {
+        saved = next;
+        if (draft) { draft.services.forEach(function (x, j) { if (x.name === name) { draft.services[j] = clone(next.services[i]); } }); renderSettings(); }
+        return true;
+      }
+      if (r.status === 409) { toast('Health deploys for now, so nothing was saved'); return false; }
+      return r.text().then(function (t) { toast(t.trim().slice(0, 120) || 'Could not save'); return false; });
+    }).catch(function () { toast('Could not reach Deploy'); return false; });
+  }
+  function setAppOn(name, on) {
+    pendingOn[name] = on; renderAppSheet();
+    saveApp(name, function (x) { x.enabled = on; return x; }).then(function (ok) {
+      if (ok) { toast(on ? label(name) + ' installs new releases' : label(name) + ' paused'); }
+      return loadStatus();
+    }).then(function () { delete pendingOn[name]; renderAppSheet(); });
   }
   // The open app's sheet, redrawn in place as its state and pushes arrive.
   var appSheet = '';
@@ -938,6 +977,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     var s = status.filter(function (x) { return x.name === appSheet; })[0];
     if (!s) { return; }
     morph(box, frag('<div id="appsheet-in">' + appSheetHTML(s) + '</div>'));
+    box.querySelectorAll('input[type=checkbox]').forEach(function (c) { c.checked = c.hasAttribute('checked'); });
   }
   function openAppSheet(name) {
     if (appSheet === name && $('appsheet')) { return; }
@@ -952,7 +992,12 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     if (location.search.indexOf('app=') < 0) { history.replaceState(null, '', '/apps?app=' + encodeURIComponent(name)); }
     requestAnimationFrame(function () { scrim.classList.add('on'); el.classList.add('on'); });
     scrim.addEventListener('click', function () { closeAppSheet(); });
-    el.addEventListener('click', function (e) { if (e.target.closest('[data-close]')) { closeAppSheet(); } });
+    el.addEventListener('click', function (e) {
+      if (e.target.closest('[data-close]')) { closeAppSheet(); return; }
+      var ed = e.target.closest('[data-appedit]');
+      if (ed && saved) { saved.services.forEach(function (x, j) { if (x.name === ed.dataset.appedit) { openSheet(j, true); } }); }
+    });
+    el.addEventListener('change', function (e) { var n = e.target.dataset.appon; if (n) { setAppOn(n, e.target.checked); } });
     var d = el.querySelector('[data-close]'); if (d) { d.focus({ preventScroll: true }); }
   }
   function closeAppSheet(now) {
@@ -1028,17 +1073,14 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   function toggle(attr, on, label) {
     return '<label class="switch"><input type="checkbox" ' + attr + (on ? ' checked' : '') + ' aria-label="' + esc(label) + '"><span></span></label>';
   }
-  // The repo under an app's name only when it is called something else (deploy lives in deployer).
-  function repoName(s) { var r = String(s.repo || '').split('/').pop(); return r && r !== s.name ? r : ''; }
   function renderSettings() {
     var box = $('settings');
     if (cfgErr) { box.innerHTML = '<div class="card calm">' + esc(cfgErr) + '</div>'; return; }
     if (!draft) { box.innerHTML = '<div class="card ghost"><i style="--w:50%"></i><i style="--w:80%"></i></div>'; return; }
-    var svcs = draft.services.map(function (s, i) {
-      return '<div class="svc" data-key="s' + i + '"><div class="row" style="cursor:default">' +
-        '<button type="button" data-edit="' + i + '" style="flex:1;min-width:0;display:flex;align-items:center;gap:12px;border:0;background:none;text-align:left;cursor:pointer;min-height:44px">' +
-        '<span class="main"><span class="name">' + esc(s.name || 'New app') + '</span>' + (repoName(s) ? '<span class="sub">' + esc(repoName(s)) + '</span>' : '') + '</span>' + I.chev + '</button>' +
-        toggle('data-enable="' + i + '"', s.enabled, 'Deploy ' + (s.name || 'this app')) + '</div></div>';
+    // Apps already set up are looked after from their own sheet on the Apps tab; one added here waits for Save.
+    var fresh = draft.services.map(function (s, i) { return { s: s, i: i }; }).filter(function (x) { return !saved.services.some(function (y) { return y.name === x.s.name; }); });
+    var svcs = fresh.map(function (x) {
+      return '<button class="row" type="button" data-edit="' + x.i + '"><span class="main"><span class="name">' + esc(x.s.name || 'New app') + '</span><span class="sub">Not saved yet</span></span>' + I.chev + '</button>';
     }).join('');
     var html = '<div class="section"><h2>Deploys</h2><div class="group">' +
       '<div class="set"><span class="main"><span class="label">Build watchdog</span><span class="sub">Fixes a broken master build on its own</span></span>' +
@@ -1046,7 +1088,8 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       '<div class="section"><h2>GitHub</h2><div class="group">' +
       secretField('github_token', 'Token', draft.github_token || '') + secretField('webhook_secret', 'Webhook secret', draft.webhook_secret || '') + '</div></div>' +
       '<div class="section"><h2>Apps</h2><div class="group">' + svcs +
-      '<button class="row addrow" type="button" data-add>' + I.plus + 'Add app</button></div></div>';
+      '<button class="row addrow" type="button" data-add>' + I.plus + 'Add app</button></div>' +
+      '<p class="note">Pause an app or change how it deploys from its page on the Apps tab.</p></div>';
     var next = document.createElement('div'); next.innerHTML = html;
     if (!box.firstElementChild || box.dataset.n !== String(draft.services.length)) { box.innerHTML = html; box.dataset.n = draft.services.length; }
     else { morph(box, (function () { var d = document.createElement('div'); d.id = 'settings'; d.dataset.n = box.dataset.n; d.innerHTML = html; return d; })()); }
@@ -1068,7 +1111,6 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   $('settings').addEventListener('change', function (e) {
     var t = e.target;
     if (t.hasAttribute('data-watchdog')) { draft.watchdog_enabled = t.checked; }
-    if (t.dataset.enable != null) { draft.services[+t.dataset.enable].enabled = t.checked; }
     if (t.checked) { t.setAttribute('checked', ''); } else { t.removeAttribute('checked'); }
     updateSavebar();
   });
@@ -1097,13 +1139,15 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     ['health_url', 'Health check address', 'url', 'http://127.0.0.1:8280/version'], ['public_url', 'Public address', 'url', 'https://cart.example.test'],
     ['health_wait_sec', 'Seconds to wait for health', 'num', 'Default']
   ];
-  function openSheet(i) {
-    var s = i >= 0 ? clone(draft.services[i]) : { name: '', repo: '', unit: '', kind: 'jar', target: '', asset_pattern: '', health_url: '', public_url: '', health_wait_sec: 0, enabled: true };
-    sheet = { i: i, s: s };
+  function openSheet(i, direct) {
+    var from = direct ? saved : draft;
+    var s = i >= 0 ? clone(from.services[i]) : { name: '', repo: '', unit: '', kind: 'jar', target: '', asset_pattern: '', health_url: '', public_url: '', health_wait_sec: 0, enabled: true };
+    sheet = { i: i, s: s, direct: direct ? s.name : '' };
     var scrim = document.createElement('div'); scrim.className = 'scrim'; scrim.id = 'scrim';
     var el = document.createElement('div'); el.className = 'sheet'; el.id = 'sheet';
     el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'sheet-title');
-    el.innerHTML = '<div class="grab" aria-hidden="true"></div><div class="top"><button type="button" data-cancel>Cancel</button><h3 id="sheet-title">' + (i >= 0 ? esc(s.name) : 'New app') + '</h3><button class="done" type="button" data-done>Done</button></div>' +
+    el.innerHTML = '<div class="grab" aria-hidden="true"></div><div class="top"><button type="button" data-cancel>Cancel</button><h3 id="sheet-title">' + (i >= 0 ? esc(label(s.name)) : 'New app') + '</h3><button class="done" type="button" data-done' + (direct && !mode.active ? ' disabled' : '') + '>' + (direct ? 'Save' : 'Done') + '</button></div>' +
+      (direct && !mode.active ? '<span class="why">' + I.lock + WATCH_WHY + '</span>' : '') +
       '<div class="form">' + FIELDS.map(function (f) {
         var v = s[f[0]]; if (f[2] === 'num' && !v) { v = ''; }
         return '<label class="f">' + f[1] + '<input class="field' + (f[0] === 'asset_pattern' || f[0] === 'target' ? ' mono' : '') + '" data-f="' + f[0] + '" ' +
@@ -1136,9 +1180,19 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     var s = sheet.s, err = '';
     if (!s.name) { err = 'Give it a name.'; }
     else if (!/^[\w.-]+\/[\w.-]+$/.test(s.repo || '')) { err = 'The repo is owner/name.'; }
-    else if (draft.services.some(function (x, j) { return j !== sheet.i && x.name === s.name; })) { err = 'Another app has that name.'; }
+    else if ((sheet.direct ? saved : draft).services.some(function (x, j) { return j !== sheet.i && x.name === s.name; })) { err = 'Another app has that name.'; }
     if (err) { var e = $('sheet-err'); e.textContent = err; e.hidden = false; return; }
     if (!s.slots) { delete s.upstream; }
+    if (sheet.direct) {
+      var was = sheet.direct, b = $('sheet').querySelector('[data-done]'); b.disabled = true; b.textContent = 'Saving…';
+      saveApp(was, function () { return s; }).then(function (ok) {
+        if (!ok) { b.disabled = false; b.textContent = 'Save'; return; }
+        toast('Saved'); closeSheet();
+        if (s.name !== was) { closeAppSheet(); }
+        loadConfig(); loadStatus();
+      });
+      return;
+    }
     if (sheet.i >= 0) { draft.services[sheet.i] = s; } else { draft.services.push(s); }
     closeSheet(); renderSettings();
   }
