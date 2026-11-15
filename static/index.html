@@ -121,6 +121,15 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
 .row .t1 { display:flex; align-items:center; gap:8px; min-width:0; }
 .row .name { font-weight:600; font-size:17px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .row .sub { color:var(--soft); font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+/* A push row keeps its icon at the top and its time and chevron on the name's line (as Mail does), so
+   nothing moves when an opened push shows its whole title. */
+.row[data-push] { align-items:baseline; }
+.row[data-push] > .appicon, .row[data-push] > .okmark, .row[data-push] > .badmark { align-self:flex-start; }
+.row[data-push] > .okmark, .row[data-push] > .badmark { margin-top:.5px; }
+.row[data-push] .t1 { align-items:baseline; }
+.row[data-push] > .chev { position:relative; top:1px; }
+/* An opened push shows its whole title, not the shortened one. */
+.open > .row .sub { white-space:normal; overflow:visible; }
 .chev { width:8px; height:14px; flex:none; fill:none; stroke:var(--faint); stroke-width:2; stroke-linecap:round; stroke-linejoin:round; transition:transform .2s ease-out; }
 .open > .row .chev { transform:rotate(90deg); }
 .ver { font-family:var(--mono); font-size:13px; color:var(--soft); flex:none; }
@@ -176,7 +185,11 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
 
 /* A row's opened view: the commit message, links, and the app's own actions. */
 .more { padding:2px 14px 14px; display:flex; flex-direction:column; gap:12px; }
-.more[hidden]:not(.closing) { display:none; }
+.more[hidden] { display:none; }
+/* While a push slides shut it keeps its opened look (details and whole title); the box around it clips. */
+.closing > .more[hidden] { display:flex; }
+.closing > .row .sub { white-space:normal; overflow:visible; }
+.sliding { overflow:hidden; }
 .more .body { font-size:15px; color:var(--soft); display:flex; flex-direction:column; gap:8px; overflow-wrap:anywhere; }
 .links { display:flex; flex-wrap:wrap; gap:8px; }
 .links a { display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:0 14px; border-radius:999px; background:var(--panel-2);
@@ -497,10 +510,10 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) { a.replaceWith(b); return; }
     if (a.nodeType === 3 || a.nodeType === 8) { if (a.nodeValue !== b.nodeValue) { a.nodeValue = b.nodeValue; } return; }
     if (a.nodeType !== 1) { return; }
-    var i, closing = a.classList.contains('closing');
+    var i, keep = ['closing', 'sliding'].filter(function (c) { return a.classList.contains(c); });
     for (i = a.attributes.length - 1; i >= 0; i--) { var n = a.attributes[i].name; if (!b.hasAttribute(n)) { a.removeAttribute(n); } }
     for (i = 0; i < b.attributes.length; i++) { var at = b.attributes[i]; if (a.getAttribute(at.name) !== at.value) { a.setAttribute(at.name, at.value); } }
-    if (closing) { a.classList.add('closing'); a.style.overflow = 'hidden'; }   // a slide shut in progress finishes
+    keep.forEach(function (c) { a.classList.add(c); });   // a slide in progress finishes
     if (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') { return; }   // what someone typed stays theirs
     var ac = Array.prototype.slice.call(a.childNodes), bc = Array.prototype.slice.call(b.childNodes);
     for (i = 0; i < bc.length; i++) { if (i < ac.length) { morph(ac[i], bc[i]); } else { a.appendChild(bc[i]); } }
@@ -720,25 +733,21 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       '</div></div>';
   }
   // Opening a push's details slides them open, and closing slides them shut, so the rows below glide.
-  function moreOf(k) { var b = document.querySelector('[data-push="' + CSS.escape(k) + '"]'); return b && b.parentElement.querySelector(':scope > .more'); }
+  // The whole push (row and details) changes height in one slide: opening shows the full title and the
+  // details at once and the box grows over them; closing keeps them while the box shrinks, then shortens.
+  function pushBox(k) { var b = document.querySelector('[data-push="' + CSS.escape(k) + '"]'); return b && b.parentElement; }
   function togglePush(k) {
+    var before = pushBox(k), h0 = before ? before.offsetHeight : 0;
     openPush[k] = !openPush[k];
-    var before = moreOf(k), h0 = before && !before.hidden ? before.offsetHeight : 0;
     if (tab === 'apps') { renderApps(); } else { renderActivity(); }
-    var el = moreOf(k);
-    if (!el || calmMotion.matches || !el.animate) { return; }
-    var cs, pad, a;
-    if (openPush[k]) {
-      cs = getComputedStyle(el); pad = [cs.paddingTop, cs.paddingBottom];
-      el.style.overflow = 'hidden';
-      a = el.animate([{ height: '0px', paddingTop: '0px', paddingBottom: '0px', opacity: 0 }, { height: el.offsetHeight + 'px', paddingTop: pad[0], paddingBottom: pad[1], opacity: 1 }], { duration: 240, easing: EASE });
-      a.onfinish = a.oncancel = function () { el.style.overflow = ''; };
-    } else if (h0) {
-      el.classList.add('closing'); cs = getComputedStyle(el); pad = [cs.paddingTop, cs.paddingBottom];
-      el.style.overflow = 'hidden';
-      a = el.animate([{ height: h0 + 'px', paddingTop: pad[0], paddingBottom: pad[1], opacity: 1 }, { height: '0px', paddingTop: '0px', paddingBottom: '0px', opacity: 0 }], { duration: 200, easing: EASE, fill: 'forwards' });
-      a.onfinish = a.oncancel = function () { el.style.overflow = ''; el.classList.remove('closing'); a.onfinish = a.oncancel = null; a.cancel(); };
-    }
+    var el = pushBox(k);
+    if (!el || !h0 || calmMotion.matches || !el.animate) { return; }
+    var h1 = el.offsetHeight;
+    if (!openPush[k]) { el.classList.add('closing'); }
+    if (h1 === h0) { el.classList.remove('closing'); return; }
+    el.classList.add('sliding');
+    var a = el.animate([{ height: h0 + 'px' }, { height: h1 + 'px' }], { duration: openPush[k] ? 260 : 220, easing: EASE, fill: 'forwards' });
+    a.onfinish = a.oncancel = function () { el.classList.remove('closing', 'sliding'); a.onfinish = a.oncancel = null; a.cancel(); };
   }
   // Nothing on its way: say whether every app is live, how many there are, and when the last push landed.
   function heroHTML(rows) {
