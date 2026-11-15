@@ -175,6 +175,11 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
 .push .figs { justify-content:space-between; flex-wrap:nowrap; min-height:24px; }
 .push .figs .step { display:block; flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; text-align:center; }
 .push.failed { box-shadow:inset 3px 0 0 var(--red), var(--shadow); }
+/* Several pushes on their way read as one list: one card, a hairline between them. */
+.list.stack { gap:0; background:var(--panel); border-radius:18px; box-shadow:var(--shadow); overflow:hidden; }
+.list.stack > .card { background:none; box-shadow:none; border-radius:0; }
+.list.stack > * + * { border-top:1px solid var(--line); }
+.list.stack > .push.failed { box-shadow:inset 3px 0 0 var(--red); }
 .actions { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
 .why { display:inline-flex; align-items:center; gap:6px; color:var(--faint); font-size:13px; }
 .why svg { width:13px; height:13px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
@@ -804,6 +809,8 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     });
     rows.sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
     rows = rows.slice(0, 25);
+    // Pushes on their way share one card, one per row, like Recent; the calm verdict stands alone.
+    $('now').classList.toggle('stack', flying.length > 0);
     if (flying.length) {
       keyed($('now'), flying.map(function (p) { return { key: pushKey(p), html: pushCard(p) }; }));
     } else {
