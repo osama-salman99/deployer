@@ -204,6 +204,15 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
 .app.flash { animation:flash 2.2s ease-out; }
 @keyframes flash { 0%, 40% { box-shadow:0 0 0 3px var(--tint), var(--shadow); } 100% { box-shadow:0 0 0 0 transparent, var(--shadow); } }
 .kv { display:flex; flex-direction:column; gap:6px; }
+/* An app's own pushes: its usual push as a bar on the scale of the slowest app, then its latest pushes. */
+.typ { display:flex; flex-direction:column; gap:8px; }
+.scale { height:8px; border-radius:4px; background:var(--panel-2); overflow:hidden; }
+.scale > .split { height:8px; gap:2px; transition:width .25s ease-out; }
+.scale > .split > i { border-radius:0; }
+@media (prefers-reduced-motion: reduce) { .scale > .split { transition:none; } }
+.sw { width:9px; height:9px; border-radius:3px; flex:none; }
+.hist { margin:0 -14px; border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
+.hist > * + * { border-top:1px solid var(--line); }
 .danger-zone { border-top:1px solid var(--line); padding-top:12px; display:flex; flex-direction:column; gap:8px; align-items:flex-start; }
 
 /* ── settings ── */
@@ -529,7 +538,7 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
   }
   function median(a) { if (!a.length) { return 0; } var s = a.slice().sort(function (x, y) { return x - y; }); return s[Math.floor(s.length / 2)]; }
   function pct(a, q) { if (!a.length) { return 0; } var s = a.slice().sort(function (x, y) { return x - y; }); return s[Math.min(s.length - 1, Math.floor(s.length * q))]; }
-  function recentRow(r) {
+  function recentRow(r, inApp) {
     var ok = r.outcome === 'live', key = r.key, open = !!openPush[key];
     var parts = (r.queue || 0) + (r.build || 0) + (r.deploy || 0);
     var split = parts > 0 ? '<div class="split" aria-hidden="true">' +
@@ -542,13 +551,15 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
     return '<div class="' + (open ? 'open' : '') + '">' +
       '<button class="row" type="button" data-push="' + esc(key) + '" aria-expanded="' + open + '">' +
       (ok ? '<span class="okmark" title="Went live">' + I.ok + '</span>' : '<span class="badmark" title="' + esc(STAGE[r.outcome] ? STAGE[r.outcome][0] : 'Failed') + '">' + I.bad + '</span>') +
-      '<span class="main"><span class="t1"><span class="name">' + esc(r.name) + '</span><span class="ver">' + esc(r.version) + '</span></span>' +
+      '<span class="main"><span class="t1">' + (inApp ? (r.version ? '<span class="name num">' + esc(r.version) + '</span>' : '') :
+        '<span class="name">' + esc(r.name) + '</span><span class="ver">' + esc(r.version) + '</span>') +
+        (ok ? '' : '<span class="chip red">' + esc(STAGE[r.outcome] ? STAGE[r.outcome][0] : 'Failed') + '</span>') + '</span>' +
       '<span class="sub">' + esc(r.title) + '</span></span>' +
       '<span class="figs" style="flex-direction:column;align-items:flex-end;gap:2px"><span class="fig num">' + esc(ago(r.at)) + '</span>' +
       (r.total ? '<span class="fig num">' + I.timer + dur(r.total) + '</span>' : '') + '</span>' + I.chev + '</button>' +
       '<div class="more"' + (open ? '' : ' hidden') + '>' + (r.body ? bodyHTML(r) : '') + split +
       (r.by ? '<div class="figs"><span class="fig">' + I.person + esc(r.by) + '</span></div>' : '') +
-      (link ? '<div class="links"><a href="' + esc(link) + '" target="_blank" rel="noopener">' + I.ext + (r.url ? 'Build on GitHub' : 'Commit on GitHub') + '</a></div>' : '') +
+      (link ? '<div class="links"><a href="' + esc(link) + '" target="_blank" rel="noopener">' + I.ext + (r.url ? (ok ? 'Build on GitHub' : 'Build log') : 'Commit on GitHub') + '</a></div>' : '') +
       '</div></div>';
   }
   function renderActivity() {
@@ -576,8 +587,7 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
     (metrics || []).forEach(function (m) {
       if (seen[m.service + '@' + m.sha] || pipes.some(function (p) { return p.name === m.service && p.sha === m.sha; })) { return; }
       seen[m.service + '@' + m.sha] = true;
-      rows.push({ key: 'm:' + m.service + '@' + m.sha + '@' + m.run, name: m.service, version: shortVer(m.tag), title: m.title, at: m.at, outcome: m.outcome,
-        total: m.total_sec, queue: m.queue_sec, build: m.build_sec, deploy: m.deploy_sec, repo: m.repo, sha: m.sha });
+      rows.push(metricRow(m, 'm:'));
     });
     rows.sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
     rows = rows.slice(0, 25);
@@ -603,11 +613,56 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
     }).catch(function () {});
   }
   function loadMetrics() {
-    return getJSON('/api/deploy-metrics?limit=60').then(function (m) { metrics = Array.isArray(m) ? m : []; renderActivity(); }).catch(function () {});
+    return getJSON('/api/deploy-metrics?limit=500').then(function (m) { metrics = Array.isArray(m) ? m : []; renderActivity(); renderApps(); }).catch(function () {});
   }
 
   // ---------- Apps ----------
-  var status = null, openApp = {}, flashApp = '', flashUntil = 0, decomResult = {}, iconURL = {};
+  var status = null, openApp = {}, flashApp = '', flashUntil = 0, decomResult = {}, iconURL = {}, appPushes = {};
+  function metricRow(m, prefix) {
+    return { key: prefix + m.service + '@' + m.sha + '@' + m.run, name: m.service, version: shortVer(m.tag), title: m.title, at: m.at, outcome: m.outcome,
+      total: m.total_sec, queue: m.queue_sec, build: m.build_sec, deploy: m.deploy_sec, repo: m.repo, sha: m.sha,
+      url: m.outcome !== 'live' && m.repo && m.run ? 'https://github.com/' + m.repo + '/actions/runs/' + m.run : '' };
+  }
+  // An app's usual push: of its last 10 that went live, the middle one by total time, split into
+  // waiting (for a build runner, then for Deploy), building and deploying.
+  function typicalOf(list) {
+    var lives = list.filter(function (m) { return m.outcome === 'live' && m.total_sec > 0; }).slice(0, 10);
+    if (lives.length < 3) { return null; }
+    var m = lives.slice().sort(function (a, b) { return a.total_sec - b.total_sec; })[Math.floor(lives.length / 2)];
+    var b = m.build_sec || 0, d = m.deploy_sec || 0;
+    return { total: m.total_sec, b: b, d: d, w: Math.max(0, m.total_sec - b - d) };
+  }
+  // The slowest app's usual push, the length every app's bar is drawn against.
+  function slowestApp() {
+    var by = {}, top = { total: 0, name: '' };
+    (metrics || []).forEach(function (m) { (by[m.service] = by[m.service] || []).push(m); });
+    Object.keys(appPushes).forEach(function (n) { if (!by[n] || by[n].length < appPushes[n].length) { by[n] = appPushes[n]; } });
+    Object.keys(by).forEach(function (n) { var t = typicalOf(by[n]); if (t && t.total > top.total) { top = { total: t.total, name: n }; } });
+    return top;
+  }
+  function pushesHTML(s) {
+    var list = appPushes[s.name] || (metrics || []).filter(function (m) { return m.service === s.name; }).slice(0, 10);
+    if (!list.length) { return ''; }
+    var t = typicalOf(list), top = slowestApp(), html = '';
+    if (t) {
+      var w = Math.max(8, Math.min(100, t.total / Math.max(top.total, t.total) * 100));
+      html = '<div class="typ"><div class="scale" aria-hidden="true" title="Against the slowest app, ' + esc(top.name) + ' at ' + dur(top.total) + '">' +
+        '<div class="split" style="width:' + w.toFixed(1) + '%">' +
+        (t.w ? '<i style="flex:' + t.w + ';background:var(--faint);opacity:.5"></i>' : '') +
+        (t.b ? '<i style="flex:' + t.b + ';background:var(--blue)"></i>' : '') +
+        (t.d ? '<i style="flex:' + t.d + ';background:var(--green)"></i>' : '') + '</div></div>' +
+        '<div class="figs"><span class="fig num" title="Its usual push, from push to live">' + I.timer + 'usually ' + dur(t.total) + '</span>' +
+        '<span class="fig num"><i class="sw" style="background:var(--blue)"></i>build ' + dur(t.b) + '</span>' +
+        '<span class="fig num"><i class="sw" style="background:var(--green)"></i>deploy ' + dur(t.d) + '</span>' +
+        (t.w >= 5 ? '<span class="fig num" title="Waiting for a build runner or for Deploy"><i class="sw" style="background:var(--faint);opacity:.5"></i>waiting ' + dur(t.w) + '</span>' : '') + '</div></div>';
+    }
+    return html + '<div class="hist">' + list.slice(0, 10).map(function (m) { return recentRow(metricRow(m, 'a:'), true); }).join('') + '</div>';
+  }
+  function loadAppPushes(name) {
+    return getJSON('/api/deploy-metrics?service=' + encodeURIComponent(name) + '&limit=10').then(function (m) {
+      appPushes[name] = Array.isArray(m) ? m : []; renderApps();
+    }).catch(function () {});
+  }
   function appState(s) {
     if (!s.enabled) { return { chip: '<span class="chip grey">Off</span>', level: 0 }; }
     if (s.deploying) { return { chip: '<span class="chip blue">Deploying ' + esc(shortVer(s.deploy_tag)) + '</span>', level: 1 }; }
@@ -629,7 +684,7 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
       (s.latest && !s.up_to_date ? '<div class="figs"><span class="fig num">Newest release ' + esc(s.latest) + '</span></div>' : '') +
       (s.latest_err ? '<div class="figs"><span class="chip amber">Cannot see its releases</span></div>' : '') +
       (s.failed ? '<div class="figs"><span class="fig num">' + I.retry + esc(shortVer(s.failed_tag)) + ' failed ' + (s.failed_attempts || 1) + (s.failed_attempts > 1 ? ' times' : ' time') + '</span></div>' : '') +
-      '</div><div class="links">' +
+      '</div>' + (open ? pushesHTML(s) : '') + '<div class="links">' +
       (iconURL[s.name] ? '<a href="' + esc(iconURL[s.name].replace(/\/favicon\.svg$/, '/')) + '" target="_blank" rel="noopener">' + I.ext + 'Open app</a>' : '') +
       (s.repo ? '<a href="https://github.com/' + esc(s.repo) + '/releases" target="_blank" rel="noopener">' + I.ext + 'Releases</a>' : '') + '</div>' +
       (res ? '<div class="kv">' + (res.error ? '<span class="chip red">Stopped part-way</span>' : '<span class="chip grey">Decommissioned</span>') +
@@ -659,7 +714,7 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
     }
   }
   function jumpTo(name) {
-    openApp[name] = true; flashApp = name; flashUntil = Date.now() + 2300;
+    openApp[name] = true; flashApp = name; flashUntil = Date.now() + 2300; loadAppPushes(name);
     renderApps();
     var el = $('app-' + name);
     if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
@@ -834,9 +889,9 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
     var jump = t.closest('[data-jump]');
     if (jump) { jumpTo(jump.dataset.jump); return; }
     var pr = t.closest('[data-push]');
-    if (pr && !t.closest('a')) { var k = pr.dataset.push; openPush[k] = !openPush[k]; renderActivity(); return; }
+    if (pr && !t.closest('a')) { var k = pr.dataset.push; openPush[k] = !openPush[k]; if (tab === 'apps') { renderApps(); } else { renderActivity(); } return; }
     var ap = t.closest('[data-app]');
-    if (ap) { var n = ap.dataset.app; openApp[n] = !openApp[n]; renderApps(); }
+    if (ap) { var n = ap.dataset.app; openApp[n] = !openApp[n]; renderApps(); if (openApp[n]) { loadAppPushes(n); } }
   });
   function confirmDecom(name) {
     var scrim = document.createElement('div'); scrim.className = 'scrim'; scrim.id = 'scrim';
@@ -867,17 +922,20 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
   function refresh() {
     if (document.hidden) { return; }
     if (tab === 'activity') { loadPipes(); if (!metrics) { loadMetrics(); } }
-    if (tab === 'apps') { loadStatus(); if (!saved) { loadConfig(); } }
+    if (tab === 'apps') { loadStatus(); if (!saved) { loadConfig(); } if (!metrics) { loadMetrics(); } refreshOpenApps(); }
     if (tab === 'settings') { loadConfig(); }
   }
   function renderAll() { renderActivity(); renderApps(); if (draft) { renderSettings(); } }
   every(3000, function () { if (tab === 'activity') { loadPipes(); } });
   every(1000, function () { if (tab === 'activity' && pipes && pipes.some(function (p) { return !/failed$|^live$/.test(p.stage); })) { renderActivity(); } });
   every(10000, function () { if (tab === 'apps') { loadStatus(); } });
-  every(30000, function () { loadMode(); if (tab === 'activity') { loadMetrics(); } });
+  function refreshOpenApps() { Object.keys(openApp).forEach(function (n) { if (openApp[n]) { loadAppPushes(n); } }); }
+  every(30000, function () { loadMode(); if (tab === 'activity') { loadMetrics(); } if (tab === 'apps') { refreshOpenApps(); } });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { loadMode(); refresh(); } });
   loadMode();
   route();
+  // The other tabs' data, fetched once the first one is up, so switching to Apps never opens on an empty page.
+  setTimeout(function () { if (!status) { loadStatus(); } if (!metrics) { loadMetrics(); } }, 600);
 })();
 </script>
 </body>
