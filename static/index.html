@@ -213,6 +213,8 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
 .appicon img { width:26px; height:26px; display:block; }
 .alerts { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
 .alerts[hidden] { display:none; }
+#app-issues { margin-top:10px; }
+#fail:empty + #app-issues { margin-top:0; }
 .alerts button { border:0; min-height:44px; padding:0 14px; height:auto; cursor:pointer; font-size:15px; }
 .app { scroll-margin-top:calc(12px + max(env(safe-area-inset-top), var(--safe-top-last, 0px)) + 1.75rem); }
 .app.flash { animation:flash 2.2s ease-out; }
@@ -338,7 +340,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   <div class="alerts" id="gh-limit" hidden></div>
 
   <section class="view" id="v-activity" data-path="/">
-    <div class="section" id="s-fail" hidden><h2>Needs you</h2><div class="list" id="fail"></div></div>
+    <div class="section" id="s-fail" hidden><h2>Needs you</h2><div class="list" id="fail"></div><div class="alerts" id="app-issues" hidden></div></div>
     <div class="section" id="s-now"><h2>Now</h2><div class="list" id="now">
       <div class="card ghost" aria-hidden="true"><i style="--w:55%;--h:22px"></i></div>
     </div></div>
@@ -622,9 +624,20 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     var fail = pipes.filter(function (p) { return /failed$/.test(p.stage); }).sort(function (a, b) { return b.started - a.started; });
     var flying = pipes.filter(function (p) { return !/failed$/.test(p.stage) && p.stage !== 'live'; }).sort(function (a, b) { return a.started - b.started; });
     var done = pipes.filter(function (p) { return p.stage === 'live'; });
-    $('s-fail').hidden = !fail.length;
+    // Apps in trouble outside a push (down, a release waiting, releases out of sight) join the failed pushes,
+    // as chips that open the app; an app whose push already failed shows only as that push.
+    var issues = (status || []).filter(function (s) {
+      return s.enabled && !s.deploying && !fail.some(function (p) { return p.name === s.name; }) && (appState(s).level >= 2 || s.latest_err);
+    }).sort(function (a, b) { return appState(b).level - appState(a).level || a.name.localeCompare(b.name); }).map(function (s) {
+      var st = appState(s), red = st.down || (st.failed && s.failed_permanent);
+      var what = st.down ? 'down' : st.failed ? (s.failed_permanent ? 'failed' : 'retrying') : st.behind ? shortVer(s.latest) + ' waiting' : 'cannot see releases';
+      return { key: s.name, html: '<button class="chip ' + (red ? 'red' : 'amber') + '" type="button" data-goto="' + esc(s.name) + '">' + esc(s.name) + ' ' + esc(what) + '</button>' };
+    });
+    $('s-fail').hidden = !fail.length && !issues.length;
     keyed($('fail'), fail.map(function (p) { return { key: pushKey(p), html: pushCard(p) }; }));
-    var count = $('fail-count'); count.hidden = !fail.length; count.textContent = fail.length || '';
+    $('app-issues').hidden = !issues.length;
+    keyed($('app-issues'), issues);
+    var n = fail.length + issues.length, count = $('fail-count'); count.hidden = !n; count.textContent = n || '';
     if (flying.length) {
       keyed($('now'), flying.map(function (p) { return { key: pushKey(p), html: pushCard(p) }; }));
     } else {
@@ -846,7 +859,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     setTimeout(renderApps, 2400);
   }
   function loadStatus() {
-    return getJSON('/api/status').then(function (s) { status = Array.isArray(s) ? s : []; renderApps(); }).catch(function () {});
+    return getJSON('/api/status').then(function (s) { status = Array.isArray(s) ? s : []; renderApps(); if (tab === 'activity') { renderActivity(); } }).catch(function () {});
   }
 
   // ---------- Settings ----------
@@ -1093,7 +1106,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   every(1000, function () { if (tab === 'activity' && pipes && pipes.some(function (p) { return !/failed$|^live$/.test(p.stage); })) { renderActivity(); } });
   every(10000, function () { if (tab === 'apps') { loadStatus(); } });
   function refreshOpenApps() { Object.keys(openApp).forEach(function (n) { if (openApp[n]) { loadAppPushes(n); } }); }
-  every(30000, function () { loadMode(); if (tab === 'activity') { loadMetrics(); } if (tab === 'apps') { refreshOpenApps(); } });
+  every(30000, function () { loadMode(); if (tab === 'activity') { loadMetrics(); loadStatus(); } if (tab === 'apps') { refreshOpenApps(); } });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { loadMode(); refresh(); } });
   loadMode();
   route();
