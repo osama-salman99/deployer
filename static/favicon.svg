@@ -1,10 +1,10 @@
 <!--
-  Deploy's logo (a rocket lifting off), flat in its own colour with no tile behind it: the browser-tab version.
+  Deploy's logo (a rocket flying into a cloud), flat in its own colour with no tile behind it: the browser-tab version.
   It takes the app's deeper colour on a light tab bar and its bright one on a dark tab bar. The home-screen
   icons are the same logo drawn as lit glass on a dark tile.
 -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
   <style>.i{color:#A41FA4}@media (prefers-color-scheme:dark){.i{color:#E89BE8}}</style>
   <defs></defs>
-  <g transform="translate(32 32) scale(1) translate(-32 -32)"><g class="i" transform="translate(32 32) scale(1) translate(-50 -50)" fill="currentColor"><g transform="translate(18 18)"><path fill-rule="evenodd" d="M32 4C40 10 44 20 44 32V44H20V32C20 20 24 10 32 4Z M32 19a5 5 0 1 0 0 10a5 5 0 1 0 0-10Z"/><path d="M20 28L8 40V52L20 44Z"/><path d="M44 28L56 40V52L44 44Z"/><path d="M24 48H40L32 60Z"/></g></g></g>
+  <g transform="translate(32 32) scale(1) translate(-32 -32)"><g class="i" transform="translate(32 32) scale(1) translate(-50 -50)" fill="currentColor"><g transform="translate(18 18)"><g transform="translate(32 32) scale(.758) translate(-32 -28.95)"><mask id="deployfm" maskUnits="userSpaceOnUse" x="-40" y="-40" width="144" height="144"><rect x="-40" y="-40" width="144" height="144" fill="#fff"/><g fill="#000" stroke="#000" stroke-width="10.55"><g transform="translate(22 -16) scale(.72)"><circle cx="20" cy="38" r="12"/><circle cx="35" cy="28" r="17"/><circle cx="49" cy="39" r="11"/><rect x="8" y="38" width="52" height="12" rx="6"/></g></g></mask><g mask="url(#deployfm)"><g transform="translate(30 35) rotate(45) scale(.58) translate(-32 -32)"><path fill-rule="evenodd" d="M32 4C40 10 44 20 44 32V44H20V32C20 20 24 10 32 4Z M32 19a5 5 0 1 0 0 10a5 5 0 1 0 0-10Z"/><path d="M20 28L8 40V52L20 44Z"/><path d="M44 28L56 40V52L44 44Z"/><path d="M24 48H40L32 60Z"/></g><path d="M12.4 52.6L4.4 60.6M7.6 40.7L1.6 46.7M24.3 57.4L18.3 63.4" fill="none" stroke="currentColor" stroke-width="5.28" stroke-linecap="round"/></g><g transform="translate(22 -16) scale(.72)"><circle cx="20" cy="38" r="12"/><circle cx="35" cy="28" r="17"/><circle cx="49" cy="39" r="11"/><rect x="8" y="38" width="52" height="12" rx="6"/></g></g></g></g></g>
 </svg>
