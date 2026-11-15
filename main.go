@@ -223,16 +223,21 @@ func servePage(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/", "/apps", "/settings":
 	default:
-		serveHTML(w, "static/404.html", http.StatusNotFound)
+		serveHTML(w, r, "static/404.html", http.StatusNotFound)
 		return
 	}
-	serveHTML(w, "static/index.html", http.StatusOK)
+	serveHTML(w, r, "static/index.html", http.StatusOK)
 }
 
-func serveHTML(w http.ResponseWriter, path string, status int) {
+func serveHTML(w http.ResponseWriter, r *http.Request, path string, status int) {
 	data, err := staticFS.ReadFile(path)
 	if err != nil {
 		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	if status == http.StatusOK {
+		// Unchanged since the last visit (same release): a 304 instead of the page.
+		deployer.WriteRevalidated(w, r, "text/html; charset=utf-8", withBadge(data))
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

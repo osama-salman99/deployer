@@ -104,3 +104,33 @@ func TestMetricsCountAPushWrittenTwiceOnce(t *testing.T) {
 		t.Errorf("build estimate = %v, want 40", b)
 	}
 }
+
+// The page polls the record every 30 s; while no push has finished it gets a
+// bare 304 instead of the whole record again.
+func TestMetricsAnswerAnUnchangedRecordWith304(t *testing.T) {
+	metricsFile = filepath.Join(t.TempDir(), "m.jsonl")
+	metricsSeen = nil
+	appendMetric(PushMetric{At: 1_800_000_000, Service: "svc", Run: 1, Outcome: "live", TotalSec: 30})
+	get := func(etag string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("GET", "/api/deploy-metrics", nil)
+		if etag != "" {
+			req.Header.Set("If-None-Match", etag)
+		}
+		rec := httptest.NewRecorder()
+		HandleDeployMetrics(rec, req)
+		return rec
+	}
+	first := get("")
+	tag := first.Header().Get("ETag")
+	if first.Code != 200 || tag == "" || first.Body.Len() == 0 {
+		t.Fatalf("first answer %d, ETag %q", first.Code, tag)
+	}
+	// Cloudflare hands the tag on as a weak one after compressing the reply.
+	if again := get("W/" + tag); again.Code != 304 || again.Body.Len() != 0 {
+		t.Errorf("unchanged record: %d with %d bytes, want an empty 304", again.Code, again.Body.Len())
+	}
+	appendMetric(PushMetric{At: 1_800_000_100, Service: "svc", Run: 2, Outcome: "live", TotalSec: 40})
+	if changed := get(tag); changed.Code != 200 || changed.Header().Get("ETag") == tag {
+		t.Errorf("after a new push: %d, same tag %v", changed.Code, changed.Header().Get("ETag") == tag)
+	}
+}

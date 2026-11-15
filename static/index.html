@@ -469,7 +469,8 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       return r;
     });
   }
-  function getJSON(path) { return api(path).then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.json(); }); }
+  // The push record carries an ETag: 'no-cache' asks the server whether it changed and gets a bare 304 when not.
+  function getJSON(path, opts) { return api(path, opts).then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.json(); }); }
 
   // ---------- who deploys ----------
   var mode = { active: true, known: false };
@@ -716,7 +717,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     }).catch(function () {});
   }
   function loadMetrics() {
-    return getJSON('/api/deploy-metrics?limit=500').then(function (m) { metrics = Array.isArray(m) ? m : []; renderActivity(); renderApps(); }).catch(function () {});
+    return getJSON('/api/deploy-metrics?limit=500', { cache: 'no-cache' }).then(function (m) { metrics = Array.isArray(m) ? m : []; renderActivity(); renderApps(); }).catch(function () {});
   }
 
   // ---------- Apps ----------
@@ -781,7 +782,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     return btn ? '<div class="actions">' + btn + lockedWhy() + '</div>' : '';
   }
   function loadAppPushes(name) {
-    return getJSON('/api/deploy-metrics?service=' + encodeURIComponent(name) + '&limit=10').then(function (m) {
+    return getJSON('/api/deploy-metrics?service=' + encodeURIComponent(name) + '&limit=10', { cache: 'no-cache' }).then(function (m) {
       appPushes[name] = Array.isArray(m) ? m : []; renderApps();
     }).catch(function () {});
   }
