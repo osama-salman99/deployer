@@ -831,10 +831,17 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       var day = days[Math.min(6, Math.floor((dayStart(m.at) - since) / 86400 + 0.5))];
       if (m.outcome !== 'live') { failed++; day.bad++; return; }
       day.live++;
-      if (!(m.total_sec > 0)) { return; }
-      var q = m.queue_sec || 0, b = m.build_sec || 0, d = m.deploy_sec || 0;
-      lives.push(m.total_sec); sum.runner += q; sum.build += b; sum.deploy += d; sum.line += Math.max(0, m.total_sec - q - b - d);
+      if (m.total_sec > 0) { lives.push(m); }
     });
+    // The split is that of a typical push: the middle half by total time. Summing every push let a few
+    // that queued for minutes behind other builds make waiting look like half of every push.
+    lives.sort(function (a, b) { return a.total_sec - b.total_sec; });
+    var n4 = lives.length >= 4 ? Math.floor(lives.length / 4) : 0;
+    lives.slice(n4, lives.length - n4).forEach(function (m) {
+      var q = m.queue_sec || 0, b = m.build_sec || 0, d = m.deploy_sec || 0;
+      sum.runner += q; sum.build += b; sum.deploy += d; sum.line += Math.max(0, m.total_sec - q - b - d);
+    });
+    lives = lives.map(function (m) { return m.total_sec; });
     var all = sum.runner + sum.build + sum.line + sum.deploy, stat = $('stat'), week = $('week'), live = days.reduce(function (a, d) { return a + d.live; }, 0);
     stat.hidden = lives.length < 3 || !all;
     week.hidden = live + failed < 3;
@@ -844,6 +851,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
         '<span class="fig num" title="Nine in ten pushes were live within ' + dur(slow) + '">' + I.timer + 'slow ' + dur(slow) + '</span></div>' +
         '<div class="split thick" aria-hidden="true">' + PARTS.map(function (p) { return sum[p[0]] > 0 ? '<i style="flex:' + sum[p[0]].toFixed(0) + ';' + p[2] + '"></i>' : ''; }).join('') + '</div>' +
         '<div class="stages">' + PARTS.map(function (p) {
+          if (sum[p[0]] / all * typ < 0.5) { return ''; }
           return '<span class="stage"><i class="sw" style="' + p[2] + '"></i><span class="what">' + p[1] + '</span><span class="num">' + dur(sum[p[0]] / all * typ) + '</span></span>';
         }).join('') + '</div></div>'));
     }
