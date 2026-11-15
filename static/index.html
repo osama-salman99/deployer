@@ -6,7 +6,7 @@
 <title>Deploy</title>
 <meta name="color-scheme" content="light dark">
 <!-- The page's own background, before anything else arrives, so iOS never shows a blank light frame while it opens. -->
-<style>html{background:#100D15}@media (prefers-color-scheme: light){html{background:#F4F2F8}}</style>
+<style>html{background:#150D15}@media (prefers-color-scheme: light){html{background:#F8F2F8}}</style>
 <script>
 /* In its first frame as a home-screen app, iOS reports no status bar (a top safe area of 0) and then
    moves the whole page down by it. The page keeps the height this phone reported last time and uses
@@ -35,8 +35,8 @@
   look();
 })();
 </script>
-<meta name="theme-color" content="#F4F2F8" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#100D15" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F8F2F8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#150D15" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -53,24 +53,24 @@
    that is open and the one main button of a view. Status colours mean the same everywhere:
    red failed or down, amber behind or retrying, blue busy, green live. */
 :root {
-  --bg:#F4F2F8; --panel:#FFFFFF; --panel-2:#EEEAF4; --line:#E4DFEC;
-  --ink:#1B1724; --soft:#5D566B; --faint:#6B6479;
+  --bg:#F8F2F8; --panel:#FFFFFF; --panel-2:#F4EAF4; --line:#ECDFEC;
+  --ink:#241724; --soft:#6B566B; --faint:#796479;
   --green:#1C7F3A; --amber:#7F4A00; --red:#A8261F; --blue:#2C5FD8;
   --primary:var(--brand-ink); --on-primary:#FFFFFF; --tint:var(--brand-ink); --on-red:#FFFFFF;
-  --glass:rgba(255,255,255,.72); --glass-line:rgba(27,23,36,.08);
-  --shadow:0 1px 2px rgba(27,23,36,.04), 0 6px 20px -12px rgba(27,23,36,.18);
+  --glass:rgba(255,255,255,.72); --glass-line:rgba(36,23,36,.08);
+  --shadow:0 1px 2px rgba(36,23,36,.04), 0 6px 20px -12px rgba(36,23,36,.18);
   --sans:-apple-system,system-ui,"Segoe UI",Roboto,sans-serif;
   --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   color-scheme:light;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg:#100D15; --panel:#1A1621; --panel-2:#241F2D; --line:#2E2839;
-    --ink:#EEEAF4; --soft:#ADA6BA; --faint:#918A9E;
+    --bg:#150D15; --panel:#211621; --panel-2:#2D1F2D; --line:#392839;
+    --ink:#F4EAF4; --soft:#BAA6BA; --faint:#9E8A9E;
     --green:#5BD27F; --amber:#F2B04F; --red:#FF7A6E; --blue:#84A9FF;
-    --primary:var(--brand); --on-primary:#1A0B33; --tint:var(--brand); --on-red:#2A0705;
+    --primary:var(--brand); --on-primary:#330B33; --tint:var(--brand); --on-red:#2A0705;
     --tab-ink:color-mix(in srgb, var(--brand) 65%, #fff);
-    --glass:rgba(30,25,38,.70); --glass-line:rgba(255,255,255,.10);
+    --glass:rgba(38,25,38,.70); --glass-line:rgba(255,255,255,.10);
     --shadow:0 1px 2px rgba(0,0,0,.3), 0 8px 24px -14px rgba(0,0,0,.7);
     color-scheme:dark;
   }

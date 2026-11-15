@@ -1,4 +1,4 @@
 /* deploy's colour. Written by the icon generator from colours.mjs, the one place it is
    written down, along with the icons beside this file: change it there, never here. */
-:root { --brand: #B266FF; --brand-ink: #B266FF; --brand-deep: #3A1470; --deploy: #B266FF; --deploy-ink: #B266FF; }
-@media (prefers-color-scheme: light) { :root { --brand-ink: #7834C8; --deploy-ink: #7834C8; } }
+:root { --brand: #D24ED2; --brand-ink: #D24ED2; --brand-deep: #660066; --deploy: #D24ED2; --deploy-ink: #D24ED2; }
+@media (prefers-color-scheme: light) { :root { --brand-ink: #660066; --deploy-ink: #660066; } }
