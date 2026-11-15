@@ -166,9 +166,8 @@ func TestOwnerSeesEverythingWithoutOsmosisAuth(t *testing.T) {
 			t.Errorf("owner %s: %d", p, w.Code)
 		}
 	}
-	if w := request(mux, "GET", "/", owner, "text/html"); !strings.Contains(w.Body.String(), `<div id="osmosis-ver">dev</div>`) ||
-		!strings.Contains(w.Body.String(), "osmosis-fit.js") {
-		t.Error("the page lacks the fleet's version badge or fit script")
+	if w := request(mux, "GET", "/", owner, "text/html"); !strings.Contains(w.Body.String(), "osmosis-fit.js") {
+		t.Error("the page lacks the fleet's fit script")
 	}
 	if w := request(mux, "GET", "/no-such-page", owner, "text/html"); w.Code != http.StatusNotFound {
 		t.Errorf("owner, unknown page: %d, want the 404 page", w.Code)
@@ -225,7 +224,7 @@ func TestNoAccessPage(t *testing.T) {
 	}
 	for _, want := range []string{
 		"Deploy", `href="https://auth.example.test/logout?next=https%3A%2F%2Fdeploy.example.test%2Fapps%3Fapp%3Dx"`,
-		`<div id="osmosis-ver">`,
+		"osmosis-fit.js",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("no-access page lacks %q", want)

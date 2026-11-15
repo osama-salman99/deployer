@@ -286,7 +286,7 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
 .seg button[aria-pressed="true"] { background:var(--panel); color:var(--ink); box-shadow:0 1px 3px rgba(0,0,0,.12); }
 .form .set { padding:0; min-height:44px; }
 
-/* ── the tab bar: floating glass, clear of the version badge in the bottom-left corner ── */
+/* ── the tab bar: floating glass, centred at the foot of the screen ── */
 .tabbar { position:fixed; z-index:40; left:0; right:0; margin:0 auto; width:min(calc(100% - 120px), 300px);
   bottom:max(12px, calc(env(safe-area-inset-bottom) - 12px)); height:62px; padding:4px; border-radius:31px; display:flex;
   background:var(--glass); border:1px solid var(--glass-line); -webkit-backdrop-filter:blur(20px) saturate(170%); backdrop-filter:blur(20px) saturate(170%);
@@ -306,16 +306,14 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
 .toast.on { opacity:1; }
 
 /* ── switching tabs: the old page's picture slides 24px away and fades (170 ms), the new one slides in
-   from the side its tab lies on (280 ms). The tab bar and the badge keep layers of their own, never moved. ── */
+   from the side its tab lies on (280 ms). The tab bar keeps a layer of its own, never moved. ── */
 html.tx .bar { view-transition-name:tx-head; }
 html.tx main { view-transition-name:tx-page; }
 html.tx .tabbar { view-transition-name:tx-bar; }
-html.tx #osmosis-ver { view-transition-name:tx-badge; }
 ::view-transition-old(root), ::view-transition-new(root),
 ::view-transition-group(tx-page), ::view-transition-group(tx-head),
-::view-transition-group(tx-bar), ::view-transition-new(tx-bar),
-::view-transition-group(tx-badge), ::view-transition-new(tx-badge) { animation:none; }
-::view-transition-old(tx-bar), ::view-transition-old(tx-badge) { display:none; }
+::view-transition-group(tx-bar), ::view-transition-new(tx-bar) { animation:none; }
+::view-transition-old(tx-bar) { display:none; }
 ::view-transition-old(tx-page), ::view-transition-old(tx-head) { animation:tx-out 170ms cubic-bezier(.4,0,1,1) both; }
 ::view-transition-new(tx-page), ::view-transition-new(tx-head) { animation:tx-in 280ms cubic-bezier(.2,.8,.2,1) both; }
 @keyframes tx-out { to { opacity:0; transform:translateX(calc(-1 * var(--tx-dx, 24px))); } }
