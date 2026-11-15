@@ -233,9 +233,20 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
 #app-issues { margin-top:10px; }
 #fail:empty + #app-issues { margin-top:0; }
 .alerts button { border:0; min-height:44px; padding:0 14px; height:auto; cursor:pointer; font-size:15px; }
-.app { scroll-margin-top:calc(12px + max(env(safe-area-inset-top), var(--safe-top-last, 0px)) + 1.75rem); }
-.app.flash { animation:flash 2.2s ease-out; }
-@keyframes flash { 0%, 40% { box-shadow:0 0 0 3px var(--tint), var(--shadow); } 100% { box-shadow:0 0 0 0 transparent, var(--shadow); } }
+/* Apps: one list, a row per app (version and when it went on); a chip only when something isn't normal. */
+#apps .row .sub { display:flex; gap:12px; }
+#apps .row .sub .fig { font-size:15px; }
+/* One app's sheet: what state it is in, its main action, its usual push and latest pushes, links. */
+.appsheet .top { align-items:center; margin-bottom:14px; }
+.apphead { display:flex; align-items:center; gap:12px; flex:1; min-width:0; }
+.apphead .appicon { width:52px; height:52px; border-radius:13px; font-size:22px; }
+.apphead .appicon img { width:40px; height:40px; }
+.apphead .main { flex:1; min-width:0; display:flex; flex-direction:column; gap:4px; }
+.sheet .top .apphead h3 { font-size:22px; line-height:26px; font-weight:700; text-align:left; flex:none; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.appsheet .body { display:flex; flex-direction:column; gap:14px; }
+.appsheet .body > .card { padding:14px; display:flex; flex-direction:column; gap:12px; }
+.appsheet .body .section { margin-top:4px; }
+.appsheet .hist { margin:0; border:0; }
 .kv { display:flex; flex-direction:column; gap:6px; }
 /* An app's own pushes: its usual push as a bar on the scale of the slowest app, then its latest pushes. */
 .typ { display:flex; flex-direction:column; gap:8px; }
@@ -370,7 +381,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
 
   <section class="view" id="v-apps" data-path="/apps" hidden>
     <div class="alerts" id="app-alerts"></div>
-    <div class="section"><div class="list" id="apps"></div></div>
+    <div class="section"><div class="group" id="apps"></div></div>
   </section>
 
   <section class="view" id="v-settings" data-path="/settings" hidden>
@@ -569,7 +580,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   function route() {
     tab = TABS[location.pathname] || 'activity';
     var q = new URLSearchParams(location.search).get('app');
-    if (q) { tab = 'apps'; focusApp = q; }
+    if (q) { tab = 'apps'; focusApp = q; } else if (appSheet) { closeAppSheet(true); }
     $('title').textContent = TITLES[tab];
     document.title = tab === 'activity' ? 'Deploy' : TITLES[tab] + ' – Deploy';
     ['activity', 'apps', 'settings'].forEach(function (t) { $('v-' + t).hidden = t !== tab; });
@@ -577,6 +588,8 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       if (a.dataset.tab === tab) { a.setAttribute('aria-current', 'page'); } else { a.removeAttribute('aria-current'); }
     });
     $('savebar').hidden = !(tab === 'settings' && dirty());
+    // An app asked for by its link opens at once from what is already at hand, not after the next fetch.
+    if (focusApp && status) { renderApps(); }
     refresh();
   }
   document.querySelector('.tabbar').addEventListener('click', function (e) {
@@ -812,7 +825,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   }
 
   // ---------- Apps ----------
-  var status = null, openApp = {}, flashApp = '', flashUntil = 0, decomResult = {}, appPushes = {};
+  var status = null, decomResult = {}, appPushes = {};
   function metricRow(m, prefix) {
     return { key: prefix + m.service + '@' + m.sha + '@' + m.run, name: m.service, version: shortVer(m.tag), title: m.title, at: m.at, outcome: m.outcome,
       total: m.total_sec, queue: m.queue_sec, build: m.build_sec, deploy: m.deploy_sec, repo: m.repo, sha: m.sha,
@@ -887,53 +900,88 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     if (!s.up_to_date && s.latest && s.tag) { return { chip: '<span class="chip amber">' + esc(shortVer(s.latest)) + ' waiting</span>', level: 2, behind: true }; }
     return { chip: '<span class="dot" title="Up"></span>', level: 0 };
   }
-  function appCard(s) {
-    var st = appState(s), open = !!openApp[s.name], flash = flashApp === s.name && Date.now() < flashUntil;
-    var icon = iconHTML(s.name);
-    var retry = st.failed ? '<div class="actions" style="padding:0 14px 12px"><button class="btn primary" type="button" data-retry="' + esc(s.name) + '"' + (mode.active ? '' : ' disabled') + '>' + I.retry + 'Retry ' + esc(shortVer(s.failed_tag)) + '</button>' + lockedWhy() + '</div>' : '';
-    var res = decomResult[s.name];
-    var more = '<div class="more"' + (open ? '' : ' hidden') + '><div class="kv"><div class="figs">' +
-      (s.tag ? '' : '<span class="fig">Never deployed</span>') +
-      (s.deployed_at ? '<span class="fig num">' + I.clock + esc(ago(Date.parse(s.deployed_at) / 1000)) + '</span>' : '') + '</div>' +
-      (s.latest && !s.up_to_date ? '<div class="figs"><span class="fig num">Newest release ' + esc(s.latest) + '</span></div>' : '') +
-      (s.latest_err ? '<div class="figs"><span class="chip amber">Cannot see its releases</span><span class="fig" title="' + esc(String(s.latest_err).slice(0, 90)) + '">' + I.flag + esc(releaseWhy(s.latest_err)) + '</span></div>' : '') +
-      (s.failed ? '<div class="figs"><span class="fig num">' + I.retry + esc(shortVer(s.failed_tag)) + ' failed ' + (s.failed_attempts || 1) + (s.failed_attempts > 1 ? ' times' : ' time') + '</span></div>' : '') +
-      '</div>' + (open ? installHTML(s) + pushesHTML(s) : '') + '<div class="links">' +
-      (iconURL[s.name] ? '<a href="' + esc(iconURL[s.name].replace(/\/favicon\.svg$/, '/')) + '" target="_blank" rel="noopener">' + I.ext + 'Open app</a>' : '') +
-      (s.repo ? '<a href="https://github.com/' + esc(s.repo) + '/releases" target="_blank" rel="noopener">' + I.ext + 'Releases</a>' : '') + '</div>' +
+  function appRow(s) {
+    var st = appState(s), when = s.deployed_at ? ago(Date.parse(s.deployed_at) / 1000) : '';
+    return '<button class="row" type="button" data-app="' + esc(s.name) + '" aria-haspopup="dialog">' + iconHTML(s.name) +
+      '<span class="main"><span class="name">' + esc(label(s.name)) + '</span><span class="sub">' +
+      '<span class="fig num">' + esc(shortVer(s.tag) || 'Never deployed') + '</span>' + (when ? '<span class="fig num">' + I.clock + esc(when) + '</span>' : '') + '</span></span>' +
+      (st.level || !s.enabled ? st.chip : '') + I.chev + '</button>';
+  }
+  function appSheetHTML(s) {
+    var st = appState(s), res = decomResult[s.name];
+    var chip = st.level || !s.enabled ? st.chip : '<span class="chip green">Live</span>';
+    var facts = '<div class="figs">' + (s.tag ? '<span class="fig num">' + I.flag + esc(shortVer(s.tag)) + '</span>' : '<span class="fig">Never deployed</span>') +
+      (s.deployed_at ? '<span class="fig num" title="When this version went on">' + I.clock + esc(ago(Date.parse(s.deployed_at) / 1000)) + '</span>' : '') + '</div>' +
+      (s.latest && !s.up_to_date ? '<div class="figs"><span class="fig num">Newest release ' + esc(shortVer(s.latest)) + '</span></div>' : '') +
+      (s.latest_err ? '<div class="figs"><span class="chip amber">Cannot see its releases</span><span class="fig" title="' + esc(String(s.latest_err).slice(0, 90)) + '">' + esc(releaseWhy(s.latest_err)) + '</span></div>' : '') +
+      (s.failed ? '<div class="figs"><span class="fig num">' + I.retry + esc(shortVer(s.failed_tag)) + ' failed ' + (s.failed_attempts || 1) + (s.failed_attempts > 1 ? ' times' : ' time') + '</span></div>' : '');
+    var act = st.failed ? '<div class="actions"><button class="btn primary" type="button" data-retry="' + esc(s.name) + '"' + (mode.active ? '' : ' disabled') + '>' + I.retry + 'Retry ' + esc(shortVer(s.failed_tag)) + '</button>' + lockedWhy() + '</div>' : installHTML(s);
+    var push = pushesHTML(s), hist = '', typ = '';
+    if (push) { var cut = push.indexOf('<div class="hist">'); typ = push.slice(0, cut); hist = push.slice(cut).replace('<div class="hist">', '<div class="group hist">'); }
+    var links = (iconURL[s.name] ? '<a href="' + esc(iconURL[s.name].replace(/\/favicon\.svg$/, '/')) + '" target="_blank" rel="noopener">' + I.ext + 'Open app</a>' : '') +
+      (s.repo ? '<a href="https://github.com/' + esc(s.repo) + '/releases" target="_blank" rel="noopener">' + I.ext + 'Releases</a>' : '');
+    return '<div class="top"><span class="apphead">' + iconHTML(s.name) + '<span class="main"><h3 id="appsheet-title">' + esc(label(s.name)) + '</h3><span class="figs">' + chip + '</span></span></span>' +
+      '<button class="done" type="button" data-close>Done</button></div><div class="body">' + act +
+      '<div class="card">' + facts + typ + '</div>' +
+      (hist ? '<div class="section"><h2>Last pushes</h2>' + hist + '</div>' : '') +
+      (links ? '<div class="links">' + links + '</div>' : '') +
       (res ? '<div class="kv">' + (res.error ? '<span class="chip red">Stopped part-way</span>' : '<span class="chip grey">Decommissioned</span>') +
         (res.steps && res.steps.length ? '<ol class="steps">' + res.steps.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>' : '') +
         (res.error ? '<span class="fig">' + esc(res.error) + '</span>' : '') + '</div>' : '') +
       (s.enabled ? '<div class="danger-zone"><button class="btn danger" type="button" data-decom="' + esc(s.name) + '"' + (mode.active ? '' : ' disabled') + '>Decommission…</button>' + lockedWhy() + '</div>' : '') +
       '</div>';
-    return '<article class="card app' + (open ? ' open' : '') + (flash ? ' flash' : '') + '" id="app-' + esc(s.name) + '">' +
-      '<button class="row" type="button" data-app="' + esc(s.name) + '" aria-expanded="' + open + '">' + icon +
-      '<span class="main"><span class="t1"><span class="name">' + esc(label(s.name)) + '</span></span>' +
-      '<span class="sub ver">' + esc(shortVer(s.tag) || '–') + '</span></span>' + st.chip + I.chev + '</button>' + retry + more + '</article>';
   }
+  // The open app's sheet, redrawn in place as its state and pushes arrive.
+  var appSheet = '';
+  function renderAppSheet() {
+    var box = $('appsheet-in'); if (!appSheet || !box || !status) { return; }
+    var s = status.filter(function (x) { return x.name === appSheet; })[0];
+    if (!s) { return; }
+    morph(box, frag('<div id="appsheet-in">' + appSheetHTML(s) + '</div>'));
+  }
+  function openAppSheet(name) {
+    if (appSheet === name && $('appsheet')) { return; }
+    closeAppSheet(true);
+    appSheet = name; loadAppPushes(name);
+    var scrim = document.createElement('div'); scrim.className = 'scrim'; scrim.id = 'appscrim';
+    var el = document.createElement('div'); el.className = 'sheet appsheet'; el.id = 'appsheet';
+    el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'appsheet-title');
+    el.innerHTML = '<div class="grab" aria-hidden="true"></div><div id="appsheet-in"></div>';
+    document.body.appendChild(scrim); document.body.appendChild(el);
+    renderAppSheet();
+    if (location.search.indexOf('app=') < 0) { history.replaceState(null, '', '/apps?app=' + encodeURIComponent(name)); }
+    requestAnimationFrame(function () { scrim.classList.add('on'); el.classList.add('on'); });
+    scrim.addEventListener('click', function () { closeAppSheet(); });
+    el.addEventListener('click', function (e) { if (e.target.closest('[data-close]')) { closeAppSheet(); } });
+    var d = el.querySelector('[data-close]'); if (d) { d.focus({ preventScroll: true }); }
+  }
+  function closeAppSheet(now) {
+    var el = $('appsheet'), sc = $('appscrim'), was = appSheet; appSheet = '';
+    if (location.search.indexOf('app=') >= 0) { history.replaceState(null, '', '/apps'); }
+    if (!el) { return; }
+    el.id = ''; sc.id = '';
+    if (now) { el.remove(); sc.remove(); return; }
+    el.classList.remove('on'); sc.classList.remove('on');
+    setTimeout(function () { el.remove(); sc.remove(); }, 300);
+    var row = document.querySelector('#apps [data-app="' + CSS.escape(was) + '"]'); if (row) { row.focus({ preventScroll: true }); }
+  }
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { if ($('sheet')) { closeSheet(); } else if (appSheet) { closeAppSheet(); } } });
   function renderApps() {
     if (!status) { return; }
-    var list = status.slice().sort(function (a, b) { return a.name.localeCompare(b.name); });
-    keyed($('apps'), list.map(function (s) { return { key: s.name, html: appCard(s) }; }));
-    // What needs a look, as chips at the top that jump to the app; nothing when all is well.
+    var list = status.slice().sort(function (a, b) { return label(a.name).localeCompare(label(b.name)); });
+    keyed($('apps'), list.map(function (s) { return { key: s.name, html: appRow(s) }; }));
+    // What needs a look, as chips at the top that open the app; nothing when all is well.
     var alerts = list.filter(function (s) { return appState(s).level >= 2; }).map(function (s) {
       var st = appState(s), c = st.down || (st.failed && s.failed_permanent) ? 'red' : 'amber';
       var what = st.down ? 'down' : st.failed ? (s.failed_permanent ? 'failed' : 'retrying') : 'behind';
-      return { key: s.name, html: '<button class="chip ' + c + '" type="button" data-jump="' + esc(s.name) + '">' + esc(label(s.name)) + ' ' + what + '</button>' };
+      return { key: s.name, html: '<button class="chip ' + c + '" type="button" data-app="' + esc(s.name) + '" aria-haspopup="dialog">' + esc(label(s.name)) + ' ' + what + '</button>' };
     });
     keyed($('app-alerts'), alerts);
     if (focusApp && list.some(function (s) { return s.name === focusApp; })) {
       var name = focusApp; focusApp = '';
-      jumpTo(name);
+      openAppSheet(name);
     }
-  }
-  function jumpTo(name) {
-    openApp[name] = true; flashApp = name; flashUntil = Date.now() + 2300; loadAppPushes(name);
-    renderApps();
-    var el = $('app-' + name);
-    // A short card is centred; an opened one with its pushes is taller than the screen, so its top is shown.
-    if (el) { el.scrollIntoView({ block: el.offsetHeight > innerHeight * 0.6 ? 'start' : 'center', behavior: 'smooth' }); }
-    setTimeout(renderApps, 2400);
+    renderAppSheet();
   }
   var statusTried = false;
   function loadStatus() {
@@ -1122,14 +1170,12 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     if (dc) { if (!dc.disabled) { confirmDecom(dc.dataset.decom); } return; }
     var go = t.closest('[data-goto]');
     if (go) { history.pushState(null, '', '/apps?app=' + encodeURIComponent(go.dataset.goto)); window.scrollTo(0, 0); route(); return; }
-    var jump = t.closest('[data-jump]');
-    if (jump) { jumpTo(jump.dataset.jump); return; }
     var mo = t.closest('[data-more]');
     if (mo) { showAll[mo.dataset.more] = !showAll[mo.dataset.more]; renderActivity(); return; }
     var pr = t.closest('[data-push]');
     if (pr && !t.closest('a')) { var k = pr.dataset.push; openPush[k] = !openPush[k]; if (tab === 'apps') { renderApps(); } else { renderActivity(); } return; }
     var ap = t.closest('[data-app]');
-    if (ap) { var n = ap.dataset.app; openApp[n] = !openApp[n]; renderApps(); if (openApp[n]) { loadAppPushes(n); } }
+    if (ap) { openAppSheet(ap.dataset.app); }
   });
   function confirmRedeploy(name, ver) {
     var scrim = document.createElement('div'); scrim.className = 'scrim'; scrim.id = 'scrim';
@@ -1173,7 +1219,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       api('/api/decommission/' + encodeURIComponent(name), { method: 'POST' }).then(function (r) {
         if (r.status === 409) { toast('Health deploys for now'); return; }
         return r.json().then(function (j) { decomResult[name] = j; toast(j.error ? 'Stopped part-way' : label(name) + ' decommissioned'); });
-      }).catch(function () { toast('Could not reach Deploy'); }).then(function () { closeSheet(); openApp[name] = true; loadStatus(); });
+      }).catch(function () { toast('Could not reach Deploy'); }).then(function () { closeSheet(); loadStatus(); });
     });
   }
 
@@ -1190,7 +1236,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   every(3000, function () { if (tab === 'activity') { loadPipes(); } });
   every(1000, function () { if (tab === 'activity' && pipes && pipes.some(function (p) { return !/failed$|^live$/.test(p.stage); })) { renderActivity(); } });
   every(10000, function () { if (tab === 'apps') { loadStatus(); } });
-  function refreshOpenApps() { Object.keys(openApp).forEach(function (n) { if (openApp[n]) { loadAppPushes(n); } }); }
+  function refreshOpenApps() { if (appSheet) { loadAppPushes(appSheet); } }
   every(30000, function () { loadMode(); if (tab === 'activity') { loadMetrics(); loadStatus(); } if (tab === 'apps') { refreshOpenApps(); } });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { loadMode(); refresh(); } });
   loadMode();
