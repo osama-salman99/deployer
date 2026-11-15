@@ -646,7 +646,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   // ---------- Activity ----------
   var pipes = null, metrics = null, openPush = {};
   // Long lists show their first few rows; a last row opens the rest.
-  var showAll = { recent: false, byapp: false }, FEW = { recent: 6, byapp: 5 };
+  var showAll = { recent: false, byapp: false }, FEW = { recent: 3, byapp: 5 };
   function moreRow(list, n) { return { key: 'more', html: '<button class="row addrow more-row" type="button" data-more="' + list + '">' + (showAll[list] ? 'Show fewer' : 'Show ' + n + ' more') + '</button>' }; }
   function few(list, items) {
     if (items.length <= FEW[list] + 1) { return items; }
