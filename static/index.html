@@ -229,10 +229,22 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
 .okmark svg, .badmark svg { width:12px; height:12px; fill:none; stroke:currentColor; stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
 .calm { display:flex; align-items:center; gap:10px; padding:14px; color:var(--soft); font-size:15px; }
 /* The verdict at the top while nothing is on its way: everything live, how many apps, when the last push landed. */
-.hero { display:flex; align-items:center; gap:14px; padding:16px; min-height:84px; }
+/* The verdict: a solid mark, the words, and every app Deploy installs as a strip of icons; a tap opens Apps. */
+.hero { display:flex; flex-direction:column; gap:14px; padding:16px; width:100%; border:0; color:inherit; font:inherit;
+  text-align:left; cursor:pointer; transition:background-color .1s; }
+@media (hover: hover) and (pointer: fine) { button.hero:hover { background:var(--panel-2); } }
+button.hero:active { background:var(--panel-2); transition-duration:60ms; }
+.hero .top { display:flex; align-items:center; gap:14px; }
 .hero .mark { width:44px; height:44px; flex:none; border-radius:50%; display:grid; place-items:center; background:var(--panel-2); }
-.hero .mark.ok { background:color-mix(in srgb, var(--green) 15%, transparent); color:var(--green); }
-.hero .mark.warn { background:color-mix(in srgb, var(--amber) 15%, transparent); color:var(--amber); }
+.hero .mark.ok { background:var(--green); color:var(--panel); box-shadow:0 0 0 5px color-mix(in srgb, var(--green) 16%, transparent); }
+.hero .mark.warn { background:var(--amber); color:var(--panel); box-shadow:0 0 0 5px color-mix(in srgb, var(--amber) 16%, transparent); }
+.fleet { display:grid; grid-template-columns:repeat(var(--n), minmax(0, 28px)); justify-content:space-between; column-gap:3px; }
+.fleet > span { display:block; min-width:0; }
+.fleet .appicon { width:100%; height:auto; aspect-ratio:1; border-radius:24%; }
+.fleet .appicon img { width:82%; height:auto; }
+.fleet.some > span:not(.red):not(.amber) { opacity:.4; }
+.fleet .red .appicon { box-shadow:0 0 0 2px var(--red); }
+.fleet .amber .appicon { box-shadow:0 0 0 2px var(--amber); }
 .hero .mark svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:2.6; stroke-linecap:round; stroke-linejoin:round; }
 .hero .main { flex:1; min-width:0; display:flex; flex-direction:column; gap:4px; }
 .hero b { font-size:22px; line-height:26px; font-weight:700; letter-spacing:-.01em; }
@@ -402,7 +414,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
    "Nothing on its way" card, so the page doesn't jump when it arrives. */
 .ghost { padding:14px; display:flex; flex-direction:column; gap:12px; }
 .ghost i { display:block; height:var(--h, 14px); width:var(--w, 60%); border-radius:7px; background:var(--panel-2); }
-.hero.ghost { flex-direction:row; gap:14px; padding:16px; }
+.hero.ghost { gap:14px; padding:16px; }
 .hero.ghost .main { gap:6px; }
 </style>
 </head>
@@ -418,7 +430,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   <section class="view" id="v-activity" data-path="/">
     <div class="section" id="s-fail" hidden><h2>Needs you</h2><div class="list" id="fail"></div><div class="alerts" id="app-issues" hidden></div></div>
     <div class="section" id="s-now"><h2>Now</h2><div class="list" id="now">
-      <div class="card hero ghost" aria-hidden="true"><span class="mark"></span><span class="main"><i style="--w:45%;--h:24px"></i><i style="--w:70%;--h:16px"></i></span></div>
+      <div class="card hero ghost" aria-hidden="true"><span class="top"><span class="mark"></span><span class="main"><i style="--w:45%;--h:26px"></i><i style="--w:70%;--h:18px"></i></span></span><span class="fleet" style="--n:15"><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span></span></div>
     </div></div>
     <div class="section" id="s-recent" hidden><h2>Recent</h2><div class="list" id="recent-wrap"><div class="group" id="recent"></div></div></div>
     <div class="section" id="s-speed" hidden><h2>Last 7 days</h2><div class="list"><div class="card stat" id="stat" hidden></div><div class="card stat" id="week" hidden></div><h2 class="subhead" id="byapp-h" hidden>Usual push per app</h2><div class="group byapp" id="byapp" hidden></div></div></div>
@@ -769,9 +781,17 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     var bad = on.filter(function (s) { return appState(s).level >= 2; }).length;
     var last = rows.filter(function (r) { return r.outcome === 'live'; })[0];
     var head = !status ? 'Nothing on its way' : !bad ? 'All live' : (on.length - bad) + ' of ' + on.length + ' live';
-    return '<div class="card hero"><span class="mark ' + (bad ? 'warn">' + I.warn : 'ok">' + I.ok) + '</span><span class="main"><b>' + esc(head) + '</b>' +
+    // Apps that need a look lead the strip with a ring; the others dim while they do.
+    var lv = function (s) { return appState(s).level >= 2 ? 1 : 0; };
+    var apps = on.slice().sort(function (a, b) { return lv(b) - lv(a) || label(a.name).localeCompare(label(b.name)); });
+    var strip = apps.length > 1 ? '<span class="fleet' + (bad ? ' some' : '') + '" aria-hidden="true" style="--n:' + apps.length + '">' + apps.map(function (s) {
+      var st = appState(s);
+      return '<span' + (st.level >= 2 ? ' class="' + (st.down || (st.failed && s.failed_permanent) ? 'red' : 'amber') + '"' : '') + ' title="' + esc(label(s.name)) + '">' + iconHTML(s.name) + '</span>';
+    }).join('') + '</span>' : '';
+    return '<button class="card hero" type="button" data-tabgo="/apps"><span class="top"><span class="mark ' + (bad ? 'warn">' + I.warn : 'ok">' + I.ok) + '</span><span class="main"><b>' + esc(head) + '</b>' +
       '<span class="figs">' + (status ? '<span class="fig num" title="Apps Deploy installs">' + I.grid + on.length + ' apps</span>' : '') +
-      (last ? '<span class="fig num" title="' + esc(label(last.name) + ' ' + last.version) + '">' + I.clock + 'last push ' + esc(ago(last.at)) + '</span>' : '') + '</span></span></div>';
+      (last ? '<span class="fig num" title="' + esc(label(last.name) + ' ' + last.version) + '">' + I.clock + 'pushed ' + esc(ago(last.at)) + '</span>' : '') + '</span></span>' + I.chev + '</span>' +
+      strip + '</button>';
   }
   function renderActivity() {
     // Waits for the apps' state too (or its failure), so the verdict at the top never changes its words a moment later.
@@ -1307,6 +1327,8 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     if (rd) { if (!rd.disabled && mode.active) { confirmRedeploy(rd.dataset.redeploy, rd.dataset.ver); } return; }
     var dc = t.closest('[data-decom]');
     if (dc) { if (!dc.disabled) { confirmDecom(dc.dataset.decom); } return; }
+    var tg = t.closest('[data-tabgo]');
+    if (tg) { var ta = document.querySelector('.tabbar a[href="' + tg.dataset.tabgo + '"]'); if (ta) { ta.click(); } return; }
     var go = t.closest('[data-goto]');
     if (go) { history.pushState(null, '', '/apps?app=' + encodeURIComponent(go.dataset.goto)); window.scrollTo(0, 0); route(); return; }
     var mo = t.closest('[data-more]');
