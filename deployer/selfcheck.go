@@ -137,8 +137,14 @@ func selfRollbackNote(s Service) string {
 
 // selfCheckScript is the checker's shell script. Values are passed as positional
 // arguments, never spliced into the script text.
+//
+// systemd runs it, and systemd rewrites every "${...}" in a command line with its
+// own environment (blank here) and turns "$$" into "$" before the shell sees it.
+// So the script uses neither: plain "$name" inside a word is left alone, and the
+// tenth argument is read with shift rather than "${10}" (which left the rollback
+// note empty).
 const selfCheckScript = `
-url="$1"; want="$2"; deadline="$3"; backup="$4"; target="$5"; tagfile="$6"; prevtag="$7"; note="$8"; unit="$9"; failed="${10}"
+url="$1"; want="$2"; deadline="$3"; backup="$4"; target="$5"; tagfile="$6"; prevtag="$7"; note="$8"; unit="$9"; shift 9; failed="$1"
 end=$(( $(date +%s) + deadline ))
 while [ "$(date +%s)" -lt "$end" ]; do
   sleep 3
@@ -147,7 +153,7 @@ while [ "$(date +%s)" -lt "$end" ]; do
     exit 0
   fi
 done
-echo "self-check: $want did not answer within ${deadline}s, restoring the previous binary"
+echo "self-check: $want did not answer within $deadline seconds, restoring the previous binary"
 [ -s "$backup" ] || { echo "self-check: backup $backup is missing, cannot roll back"; exit 1; }
 cp -f "$backup" "$target.restore" && chmod 755 "$target.restore" && mv -f "$target.restore" "$target" || exit 1
 [ -n "$prevtag" ] && printf '%s' "$prevtag" > "$tagfile"

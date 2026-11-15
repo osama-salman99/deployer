@@ -63,13 +63,46 @@ func runSelfCheck(t *testing.T, served string) (dir string, out string) {
 	write(t, filepath.Join(dir, "vps-health.bak-v178"), "OLD-GOOD")
 	write(t, filepath.Join(dir, ".deployed-tag"), "v178-new")
 
-	cmd := exec.Command("/bin/sh", "-c", selfCheckScript, "selfcheck",
+	cmd := exec.Command("/bin/sh", "-c", asSystemdRunsIt(selfCheckScript), "selfcheck",
 		"http://127.0.0.1:8200/version", "v178", "4", filepath.Join(dir, "vps-health.bak-v178"),
 		filepath.Join(dir, "vps-health"), filepath.Join(dir, ".deployed-tag"), "v177-old",
 		filepath.Join(dir, ".self-rollback"), "deploy.service", "v178-new")
 	cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"))
 	b, _ := cmd.CombinedOutput()
 	return dir, string(b)
+}
+
+// asSystemdRunsIt applies what systemd does to a command-line argument before
+// running it (systemd.service, "Command lines"): "$$" becomes "$" and every
+// "${NAME}" becomes that variable from the unit's environment, which holds none
+// of the script's own names, so they come out empty. Checked on the VPS's
+// systemd 259: systemd-run sh -c 'x=hi; echo "${x} $x $$"' prints " hi $".
+func asSystemdRunsIt(arg string) string {
+	var out strings.Builder
+	for i := 0; i < len(arg); i++ {
+		if arg[i] == '$' && i+1 < len(arg) && arg[i+1] == '$' {
+			out.WriteByte('$')
+			i++
+			continue
+		}
+		if arg[i] == '$' && i+1 < len(arg) && arg[i+1] == '{' {
+			if end := strings.IndexByte(arg[i:], '}'); end > 0 {
+				i += end
+				continue
+			}
+		}
+		out.WriteByte(arg[i])
+	}
+	return out.String()
+}
+
+// The checker's script must reach the shell exactly as written. Before, "${10}"
+// (the failed release) and "${deadline}" were blanked by systemd, so a rollback
+// left an empty note and the poller never learned which release had failed.
+func TestSelfCheckScriptSurvivesSystemd(t *testing.T) {
+	if got := asSystemdRunsIt(selfCheckScript); got != selfCheckScript {
+		t.Fatalf("systemd would change the self-check script; it would run:\n%s", got)
+	}
 }
 
 func readFile(t *testing.T, path string) string {
