@@ -248,12 +248,6 @@ button.hero:active { background:var(--panel-2); transition-duration:60ms; }
 .hero .mark svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:2.6; stroke-linecap:round; stroke-linejoin:round; }
 .hero .main { flex:1; min-width:0; display:flex; flex-direction:column; gap:4px; }
 .hero b { font-size:22px; line-height:26px; font-weight:700; letter-spacing:-.01em; }
-/* The newest release in words, led by its app's icon. */
-.hero .last { display:flex; align-items:center; gap:7px; min-width:0; color:var(--soft); font-size:15px; line-height:20px; }
-.hero .last .what { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--ink); }
-.hero .last .when { flex:none; white-space:nowrap; margin-left:3px; }
-.hero .last .appicon { width:20px; height:20px; border-radius:5px; font-size:11px; }
-.hero .last .appicon img { width:16px; height:16px; }
 
 /* Sections that wait for the push record fade in when it arrives instead of popping in. */
 #s-speed, #s-recent { animation:fadein .2s ease-out; }
@@ -436,7 +430,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   <section class="view" id="v-activity" data-path="/">
     <div class="section" id="s-fail" hidden><h2>Needs you</h2><div class="list" id="fail"></div><div class="alerts" id="app-issues" hidden></div></div>
     <div class="section" id="s-now"><h2>Now</h2><div class="list" id="now">
-      <div class="card hero ghost" aria-hidden="true"><span class="top"><span class="mark"></span><span class="main"><i style="--w:45%;--h:26px"></i><i style="--w:70%;--h:18px"></i></span></span><span class="fleet" style="--n:15"><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span></span></div>
+      <div class="card hero ghost" aria-hidden="true"><span class="top"><span class="mark"></span><span class="main"><i style="--w:55%;--h:26px"></i></span></span><span class="fleet" style="--n:15"><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span><span class="appicon"></span></span></div>
     </div></div>
     <div class="section" id="s-recent" hidden><h2>Recent</h2><div class="list" id="recent-wrap"><div class="group" id="recent"></div></div></div>
     <div class="section" id="s-speed" hidden><h2>Last 7 days</h2><div class="list"><div class="card stat" id="stat" hidden></div><div class="card stat" id="week" hidden></div><h2 class="subhead" id="byapp-h" hidden>Usual push per app</h2><div class="group byapp" id="byapp" hidden></div></div></div>
@@ -781,10 +775,9 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     a.onfinish = a.oncancel = function () { el.classList.remove('closing', 'sliding'); a.onfinish = a.oncancel = null; a.cancel(); };
   }
   // Nothing on its way: say whether every app is live, how many there are, and when the last push landed.
-  function heroHTML(rows) {
+  function heroHTML() {
     var on = (status || []).filter(function (s) { return s.enabled; });
     var bad = on.filter(function (s) { return appState(s).level >= 2; }).length;
-    var last = rows.filter(function (r) { return r.outcome === 'live'; })[0];
     var head = !status ? 'Nothing on its way' : !bad ? 'All ' + on.length + ' apps live' : (on.length - bad) + ' of ' + on.length + ' live';
     // Apps that need a look lead the strip with a ring; the others dim while they do.
     var lv = function (s) { return appState(s).level >= 2 ? 1 : 0; };
@@ -793,8 +786,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       var st = appState(s);
       return '<span' + (st.level >= 2 ? ' class="' + (st.down || (st.failed && s.failed_permanent) ? 'red' : 'amber') + '"' : '') + ' title="' + esc(label(s.name)) + '">' + iconHTML(s.name) + '</span>';
     }).join('') + '</span>' : '';
-    return '<button class="card hero" type="button" data-tabgo="/apps"><span class="top"><span class="mark ' + (bad ? 'warn">' + I.warn : 'ok">' + I.ok) + '</span><span class="main"><b>' + esc(head) + '</b>' +
-      (last ? '<span class="last">' + iconHTML(last.name) + '<span class="what">' + esc(label(last.name) + ' ' + last.version) + '</span><span class="when">' + esc(ago(last.at)) + '</span></span>' : '') + '</span>' + I.chev + '</span>' +
+    return '<button class="card hero" type="button" data-tabgo="/apps"><span class="top"><span class="mark ' + (bad ? 'warn">' + I.warn : 'ok">' + I.ok) + '</span><span class="main"><b>' + esc(head) + '</b></span>' + I.chev + '</span>' +
       strip + '</button>';
   }
   function renderActivity() {
@@ -838,7 +830,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     if (flying.length) {
       keyed($('now'), flying.map(function (p) { return { key: pushKey(p), html: pushCard(p) }; }));
     } else {
-      keyed($('now'), [{ key: 'calm', html: heroHTML(rows) }]);
+      keyed($('now'), [{ key: 'calm', html: heroHTML() }]);
     }
     $('s-recent').hidden = !rows.length;
     keyed($('recent'), few('recent', rows.map(function (r) { return { key: r.key, html: recentRow(r) }; })));
