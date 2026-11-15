@@ -135,6 +135,10 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
 .fig { display:inline-flex; align-items:center; gap:5px; color:var(--soft); font-size:15px; white-space:nowrap; }
 .fig svg { width:14px; height:14px; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
 .figs { display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; }
+/* A row's time column: its two lines span the title's two, so the lower one sits on the subtitle's baseline. */
+.row .figs.stack { flex-direction:column; flex-wrap:nowrap; align-items:flex-end; justify-content:space-between; align-self:stretch; gap:2px; }
+/* The upper line fills what the lower leaves: the title's height, centred on it like the title's own line. */
+.row .figs.stack > .fig:first-child:not(:last-child) { flex:1 0 auto; }
 
 /* ── a push on its way: build then deploy, each part as long as it usually takes ── */
 .push { padding:14px; display:flex; flex-direction:column; gap:10px; }
@@ -186,6 +190,9 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
 .stat .big { display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
 .stat .big b { font-size:28px; font-weight:700; letter-spacing:-.01em; }
 .stat .big span { color:var(--soft); font-size:15px; }
+/* The figure's text, not its icon, sets its baseline, so it lines up with the big number beside it. */
+.stat .big .fig { align-items:baseline; }
+.stat .big .fig svg { align-self:center; }
 .range { position:relative; height:8px; border-radius:4px; background:var(--panel-2); }
 .range > i { position:absolute; left:0; top:0; bottom:0; border-radius:4px; background:var(--soft); opacity:.55; }
 .range > b { position:absolute; top:-3px; width:3px; height:14px; border-radius:2px; background:var(--amber); }
@@ -612,7 +619,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
         '<span class="name">' + esc(r.name) + '</span><span class="ver">' + esc(r.version) + '</span>') +
         (ok ? '' : '<span class="chip red">' + esc(STAGE[r.outcome] ? STAGE[r.outcome][0] : 'Failed') + '</span>') + '</span>' +
       '<span class="sub">' + esc(r.title) + '</span></span>' +
-      '<span class="figs" style="flex-direction:column;align-items:flex-end;gap:2px"><span class="fig num">' + esc(ago(r.at)) + '</span>' +
+      '<span class="figs stack"><span class="fig num">' + esc(ago(r.at)) + '</span>' +
       (r.total ? '<span class="fig num">' + I.timer + dur(r.total) + '</span>' : '') + '</span>' + I.chev + '</button>' +
       '<div class="more"' + (open ? '' : ' hidden') + '>' + (r.body ? bodyHTML(r) : '') + split +
       (r.by ? '<div class="figs"><span class="fig">' + I.person + esc(r.by) + '</span></div>' : '') +
