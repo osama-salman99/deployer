@@ -229,6 +229,10 @@ func servePage(w http.ResponseWriter, r *http.Request) {
 	serveHTML(w, r, "static/index.html", http.StatusOK)
 }
 
+// pageDate is the page's Last-Modified: the page is built into the binary, so it
+// changes only with a new release, which restarts this process.
+var pageDate = time.Now()
+
 func serveHTML(w http.ResponseWriter, r *http.Request, path string, status int) {
 	data, err := staticFS.ReadFile(path)
 	if err != nil {
@@ -237,7 +241,7 @@ func serveHTML(w http.ResponseWriter, r *http.Request, path string, status int) 
 	}
 	if status == http.StatusOK {
 		// Unchanged since the last visit (same release): a 304 instead of the page.
-		deployer.WriteRevalidated(w, r, "text/html; charset=utf-8", withBadge(data))
+		deployer.WriteRevalidatedSince(w, r, "text/html; charset=utf-8", withBadge(data), pageDate)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
