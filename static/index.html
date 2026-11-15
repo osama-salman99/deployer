@@ -1140,7 +1140,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   }
 
   // ---------- Settings ----------
-  var saved = null, draft = null, reveal = {}, sheet = null, cfgErr = '';
+  var saved = null, draft = null, reveal = {}, sheet = null, cfgErr = '', keysOpen = false;
   function clone(x) { return JSON.parse(JSON.stringify(x)); }
   function dirty() { return !!(saved && draft && JSON.stringify(saved) !== JSON.stringify(draft)); }
   // Fetch and decode every app's icon as soon as their addresses are known, so the Apps tab
@@ -1190,8 +1190,11 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     var html = '<div class="section"><h2>Deploys</h2><div class="group">' +
       '<div class="set"><span class="main"><span class="label">Build watchdog</span><span class="sub">Fixes a broken master build on its own</span></span>' +
       toggle('data-watchdog', draft.watchdog_enabled, 'Build watchdog') + '</div></div></div>' +
-      '<div class="section"><h2>GitHub</h2><div class="group">' +
-      secretField('github_token', 'Token', draft.github_token || '') + secretField('webhook_secret', 'Webhook secret', draft.webhook_secret || '') + '</div></div>' +
+      // The keys stay folded away: a row says whether both are set, a tap shows the fields.
+      '<div class="section"><h2>GitHub</h2><div class="group' + (keysOpen ? ' open' : '') + '">' +
+      '<button class="row" type="button" data-keys aria-expanded="' + keysOpen + '"><span class="main"><span class="name">Token and webhook secret</span>' +
+      '<span class="sub">' + (draft.github_token && draft.webhook_secret ? 'Both set' : !draft.github_token && !draft.webhook_secret ? 'Neither set' : (draft.github_token ? 'Webhook secret' : 'Token') + ' not set') + '</span></span>' + I.chev + '</button>' +
+      (keysOpen ? secretField('github_token', 'Token', draft.github_token || '') + secretField('webhook_secret', 'Webhook secret', draft.webhook_secret || '') : '') + '</div></div>' +
       '<div class="section"><h2>Apps</h2><div class="group">' + svcs +
       '<button class="row addrow" type="button" data-add>' + I.plus + 'Add app</button></div>' +
       '<p class="note">Pause an app or change how it deploys from its page on the Apps tab.</p></div>';
@@ -1220,6 +1223,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     updateSavebar();
   });
   $('settings').addEventListener('click', function (e) {
+    if (e.target.closest('[data-keys]')) { keysOpen = !keysOpen; if (!keysOpen) { reveal = {}; } renderSettings(); return; }
     var r = e.target.closest('[data-reveal]');
     if (r) { reveal[r.dataset.reveal] = !reveal[r.dataset.reveal]; renderSettings(); return; }
     var ed = e.target.closest('[data-edit]');
