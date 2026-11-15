@@ -248,6 +248,12 @@ button.hero:active { background:var(--panel-2); transition-duration:60ms; }
 .hero .mark svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:2.6; stroke-linecap:round; stroke-linejoin:round; }
 .hero .main { flex:1; min-width:0; display:flex; flex-direction:column; gap:4px; }
 .hero b { font-size:22px; line-height:26px; font-weight:700; letter-spacing:-.01em; }
+/* The newest release in words, led by its app's icon. */
+.hero .last { display:flex; align-items:center; gap:7px; min-width:0; color:var(--soft); font-size:15px; line-height:20px; }
+.hero .last .what { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--ink); }
+.hero .last .when { flex:none; white-space:nowrap; margin-left:3px; }
+.hero .last .appicon { width:20px; height:20px; border-radius:5px; font-size:11px; }
+.hero .last .appicon img { width:16px; height:16px; }
 
 /* Sections that wait for the push record fade in when it arrives instead of popping in. */
 #s-speed, #s-recent { animation:fadein .2s ease-out; }
@@ -521,7 +527,6 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     bad: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>',
     chev: '<svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="M1.5 1.5L6.5 7l-5 5.5"/></svg>',
     plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
-    grid: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/></svg>',
     warn: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5M12 16.5v.5"/></svg>'
   };
   var toastTimer;
@@ -780,7 +785,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     var on = (status || []).filter(function (s) { return s.enabled; });
     var bad = on.filter(function (s) { return appState(s).level >= 2; }).length;
     var last = rows.filter(function (r) { return r.outcome === 'live'; })[0];
-    var head = !status ? 'Nothing on its way' : !bad ? 'All live' : (on.length - bad) + ' of ' + on.length + ' live';
+    var head = !status ? 'Nothing on its way' : !bad ? 'All ' + on.length + ' apps live' : (on.length - bad) + ' of ' + on.length + ' live';
     // Apps that need a look lead the strip with a ring; the others dim while they do.
     var lv = function (s) { return appState(s).level >= 2 ? 1 : 0; };
     var apps = on.slice().sort(function (a, b) { return lv(b) - lv(a) || label(a.name).localeCompare(label(b.name)); });
@@ -789,8 +794,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       return '<span' + (st.level >= 2 ? ' class="' + (st.down || (st.failed && s.failed_permanent) ? 'red' : 'amber') + '"' : '') + ' title="' + esc(label(s.name)) + '">' + iconHTML(s.name) + '</span>';
     }).join('') + '</span>' : '';
     return '<button class="card hero" type="button" data-tabgo="/apps"><span class="top"><span class="mark ' + (bad ? 'warn">' + I.warn : 'ok">' + I.ok) + '</span><span class="main"><b>' + esc(head) + '</b>' +
-      '<span class="figs">' + (status ? '<span class="fig num" title="Apps Deploy installs">' + I.grid + on.length + ' apps</span>' : '') +
-      (last ? '<span class="fig num" title="' + esc(label(last.name) + ' ' + last.version) + '">' + I.clock + 'pushed ' + esc(ago(last.at)) + '</span>' : '') + '</span></span>' + I.chev + '</span>' +
+      (last ? '<span class="last">' + iconHTML(last.name) + '<span class="what">' + esc(label(last.name) + ' ' + last.version) + '</span><span class="when">' + esc(ago(last.at)) + '</span></span>' : '') + '</span>' + I.chev + '</span>' +
       strip + '</button>';
   }
   function renderActivity() {
