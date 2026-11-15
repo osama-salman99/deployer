@@ -721,13 +721,33 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
     }
     return html + '<div class="hist">' + list.slice(0, 10).map(function (m) { return recentRow(metricRow(m, 'a:'), true); }).join('') + '</div>';
   }
+  // Put a release on by hand: the newest one when the app is behind (or has none yet), else the
+  // same one again. A failed app has Retry instead, and nothing is offered while one is going on.
+  // GitHub's answer when the newest release can't be read, in a few words (the raw one is the hover line).
+  function releaseWhy(e) {
+    e = String(e).toLowerCase();
+    if (/rate limit|429/.test(e)) { return 'GitHub rate limit'; }
+    if (/401|bad credentials/.test(e)) { return 'Token refused'; }
+    if (/403/.test(e)) { return 'Token has no access'; }
+    if (/404|not found/.test(e)) { return 'No release found'; }
+    if (/timeout|deadline|connection|no such host|eof/.test(e)) { return 'GitHub did not answer'; }
+    return 'GitHub error';
+  }
+  function installHTML(s) {
+    if (!s.enabled || s.failed || s.deploying) { return ''; }
+    var behind = s.latest && (!s.tag || !s.up_to_date);
+    var btn = behind ? '<button class="btn primary" type="button" data-retry="' + esc(s.name) + '" data-install="' + esc(shortVer(s.latest)) + '"' + (mode.active ? '' : ' disabled') + '>' + I.plus + 'Install ' + esc(shortVer(s.latest)) + '</button>'
+      : s.tag ? '<button class="btn" type="button" data-redeploy="' + esc(s.name) + '" data-ver="' + esc(shortVer(s.tag)) + '"' + (mode.active ? '' : ' disabled') + '>' + I.retry + 'Redeploy ' + esc(shortVer(s.tag)) + '</button>' : '';
+    return btn ? '<div class="actions">' + btn + lockedWhy() + '</div>' : '';
+  }
   function loadAppPushes(name) {
     return getJSON('/api/deploy-metrics?service=' + encodeURIComponent(name) + '&limit=10').then(function (m) {
       appPushes[name] = Array.isArray(m) ? m : []; renderApps();
     }).catch(function () {});
   }
   function appState(s) {
-    if (!s.enabled) { return { chip: '<span class="chip grey">Off</span>', level: 0 }; }
+    // Switched off: still installed and running as it was (paused), or never installed at all.
+    if (!s.enabled) { return { chip: '<span class="chip grey">' + (s.tag ? 'Paused' : 'Not installed') + '</span>', level: 0 }; }
     if (s.deploying) { return { chip: '<span class="chip blue">Deploying ' + esc(shortVer(s.deploy_tag)) + '</span>', level: 1 }; }
     if (s.failed) { return { chip: '<span class="chip ' + (s.failed_permanent ? 'red">Deploy failed' : 'amber">Retrying') + '</span>', level: 3, failed: true }; }
     var down = (s.state && s.state !== 'active' && s.state !== 'n/a') || (s.has_health && !s.healthy);
@@ -745,9 +765,9 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
       (s.tag ? '<span class="fig num">' + I.flag + esc(s.tag) + '</span>' : '<span class="fig">Never deployed</span>') +
       (s.deployed_at ? '<span class="fig num">' + I.clock + esc(ago(Date.parse(s.deployed_at) / 1000)) + '</span>' : '') + '</div>' +
       (s.latest && !s.up_to_date ? '<div class="figs"><span class="fig num">Newest release ' + esc(s.latest) + '</span></div>' : '') +
-      (s.latest_err ? '<div class="figs"><span class="chip amber">Cannot see its releases</span></div>' : '') +
+      (s.latest_err ? '<div class="figs"><span class="chip amber">Cannot see its releases</span><span class="fig" title="' + esc(String(s.latest_err).slice(0, 90)) + '">' + I.flag + esc(releaseWhy(s.latest_err)) + '</span></div>' : '') +
       (s.failed ? '<div class="figs"><span class="fig num">' + I.retry + esc(shortVer(s.failed_tag)) + ' failed ' + (s.failed_attempts || 1) + (s.failed_attempts > 1 ? ' times' : ' time') + '</span></div>' : '') +
-      '</div>' + (open ? pushesHTML(s) : '') + '<div class="links">' +
+      '</div>' + (open ? installHTML(s) + pushesHTML(s) : '') + '<div class="links">' +
       (iconURL[s.name] ? '<a href="' + esc(iconURL[s.name].replace(/\/favicon\.svg$/, '/')) + '" target="_blank" rel="noopener">' + I.ext + 'Open app</a>' : '') +
       (s.repo ? '<a href="https://github.com/' + esc(s.repo) + '/releases" target="_blank" rel="noopener">' + I.ext + 'Releases</a>' : '') + '</div>' +
       (res ? '<div class="kv">' + (res.error ? '<span class="chip red">Stopped part-way</span>' : '<span class="chip grey">Decommissioned</span>') +
@@ -942,12 +962,14 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
       if (rt.disabled || !mode.active) { return; }
       var name = rt.dataset.retry; rt.disabled = true;
       api('/api/redeploy/' + encodeURIComponent(name), { method: 'POST' }).then(function (r) {
-        if (r.status === 202) { toast('Deploying ' + name + ' again'); setTimeout(refresh, 800); return; }
+        if (r.status === 202) { toast(rt.dataset.install ? 'Installing ' + name + ' ' + rt.dataset.install : 'Deploying ' + name + ' again'); setTimeout(refresh, 800); return; }
         if (r.status === 409) { toast('Health is deploying right now'); return; }
         toast('Could not retry ' + name);
       }).catch(function () { toast('Could not reach Deploy'); }).then(function () { rt.disabled = false; });
       return;
     }
+    var rd = t.closest('[data-redeploy]');
+    if (rd) { if (!rd.disabled && mode.active) { confirmRedeploy(rd.dataset.redeploy, rd.dataset.ver); } return; }
     var dc = t.closest('[data-decom]');
     if (dc) { if (!dc.disabled) { confirmDecom(dc.dataset.decom); } return; }
     var go = t.closest('[data-goto]');
@@ -959,6 +981,29 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
     var ap = t.closest('[data-app]');
     if (ap) { var n = ap.dataset.app; openApp[n] = !openApp[n]; renderApps(); if (openApp[n]) { loadAppPushes(n); } }
   });
+  function confirmRedeploy(name, ver) {
+    var scrim = document.createElement('div'); scrim.className = 'scrim'; scrim.id = 'scrim';
+    var el = document.createElement('div'); el.className = 'sheet'; el.id = 'sheet';
+    el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'sheet-title');
+    el.innerHTML = '<div class="grab" aria-hidden="true"></div><div class="form" style="padding-top:8px;text-align:center;align-items:center">' +
+      '<h3 id="sheet-title" style="font-size:20px">Redeploy ' + esc(name) + ' ' + esc(ver) + '?</h3>' +
+      '<p style="color:var(--soft);font-size:15px;max-width:34ch">Installs the same release again and restarts it.</p>' +
+      '<button class="btn primary" type="button" data-yes style="width:100%">' + I.retry + 'Redeploy ' + esc(name) + '</button>' +
+      '<button class="btn plain" type="button" data-no style="width:100%">Keep it running</button></div>';
+    document.body.appendChild(scrim); document.body.appendChild(el);
+    requestAnimationFrame(function () { scrim.classList.add('on'); el.classList.add('on'); });
+    scrim.addEventListener('click', closeSheet);
+    el.addEventListener('click', function (e) {
+      if (e.target.closest('[data-no]')) { closeSheet(); return; }
+      var y = e.target.closest('[data-yes]'); if (!y) { return; }
+      y.disabled = true;
+      api('/api/redeploy/' + encodeURIComponent(name), { method: 'POST' }).then(function (r) {
+        if (r.status === 202) { toast('Deploying ' + name + ' again'); setTimeout(refresh, 800); return; }
+        if (r.status === 409) { toast('Health is deploying right now'); return; }
+        toast('Could not redeploy ' + name);
+      }).catch(function () { toast('Could not reach Deploy'); }).then(closeSheet);
+    });
+  }
   function confirmDecom(name) {
     var scrim = document.createElement('div'); scrim.className = 'scrim'; scrim.id = 'scrim';
     var el = document.createElement('div'); el.className = 'sheet'; el.id = 'sheet';
