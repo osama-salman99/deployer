@@ -128,6 +128,14 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
 .row[data-push] > .okmark, .row[data-push] > .badmark { margin-top:.5px; }
 .row[data-push] .t1 { align-items:baseline; }
 .row[data-push] > .chev { position:relative; top:1px; }
+/* A recent push's title runs under its time, up to the chevron, instead of stopping where the time starts. */
+.row.p { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; column-gap:12px; row-gap:2px; }
+.row.p > .main { display:contents; }
+.row.p > :first-child { grid-row:1 / span 2; }
+.row.p .t1 { grid-column:2; grid-row:1; }
+.row.p .sub { grid-column:2 / 4; grid-row:2; }
+.row.p > .fig { grid-column:3; grid-row:1; }
+.row.p > .chev { grid-column:4; grid-row:1; }
 /* An opened push shows its whole title, not the shortened one. */
 .open > .row .sub { white-space:normal; overflow:visible; }
 .chev { width:8px; height:14px; flex:none; fill:none; stroke:var(--faint); stroke-width:2; stroke-linecap:round; stroke-linejoin:round; transition:transform .2s ease-out; }
@@ -720,7 +728,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       (r.build ? '<span class="fig num">built in ' + dur(r.build) + '</span>' : '') + (r.deploy ? '<span class="fig num">deployed in ' + dur(r.deploy) + '</span>' : '') + '</div>' : '';
     var link = r.url ? r.url : r.repo && r.sha ? 'https://github.com/' + r.repo + '/commit/' + r.sha : '';
     return '<div class="' + (open ? 'open' : '') + '">' +
-      '<button class="row" type="button" data-push="' + esc(key) + '" aria-expanded="' + open + '">' +
+      '<button class="row p" type="button" data-push="' + esc(key) + '" aria-expanded="' + open + '">' +
       (!inApp ? iconHTML(r.name) : ok ? '<span class="okmark" title="Went live">' + I.ok + '</span>' : '<span class="badmark" title="' + esc(STAGE[r.outcome] ? STAGE[r.outcome][0] : 'Failed') + '">' + I.bad + '</span>') +
       '<span class="main"><span class="t1">' + (inApp ? (r.version ? '<span class="name num">' + esc(r.version) + '</span>' : '') :
         '<span class="name">' + esc(label(r.name)) + '</span><span class="ver">' + esc(r.version) + '</span>') +
