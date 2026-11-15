@@ -179,6 +179,21 @@ func TestOwnerSeesEverythingWithoutOsmosisAuth(t *testing.T) {
 	}
 }
 
+// Deploy is one page: the address follows the tab and the open app, but only by replacing it. A pushed
+// entry is a "back" step, which the phone then offers as a swipe from the screen's edge.
+func TestThePageAddsNoBackSteps(t *testing.T) {
+	defer authz.SetForTest(signingKey, "owner", "http://127.0.0.1:1/api/me")()
+	body := request(newMux(), "GET", "/", cookie("owner"), "text/html").Body.String()
+	if !strings.Contains(body, "history.replaceState(") {
+		t.Fatal("the page no longer keeps its address in step with the tab and the open app")
+	}
+	for _, bad := range []string{"pushState", "popstate", "history.back", "history.go(", "location.hash"} {
+		if strings.Contains(body, bad) {
+			t.Errorf("the page uses %q: tabs and sheets must not add or walk history entries", bad)
+		}
+	}
+}
+
 func TestOthersGetOnlyWhatTheyHold(t *testing.T) {
 	me, grant := fakeMe(t)
 	defer authz.SetForTest(signingKey, "owner", me)()

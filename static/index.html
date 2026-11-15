@@ -634,10 +634,14 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   var TABS = { '/': 'activity', '/apps': 'apps', '/settings': 'settings' };
   var TITLES = { activity: 'Activity', apps: 'Apps', settings: 'Settings' };
   var tab = 'activity', focusApp = '';
+  // Deploy is one page. The address follows the tab and the open app, so a reload (or the phone dropping the page)
+  // comes back to them and a link to /apps or ?app=<name> opens there. It is only ever replaced, never added to:
+  // an added entry is a "back" step, which the phone then offers as a swipe from the screen's edge.
+  function address(to) { if (location.pathname + location.search !== to) { history.replaceState(null, '', to); } }
   function route() {
     tab = TABS[location.pathname] || 'activity';
     var q = new URLSearchParams(location.search).get('app');
-    if (q) { tab = 'apps'; focusApp = q; } else if (appSheet) { closeAppSheet(true); }
+    if (q) { tab = 'apps'; focusApp = q; } else { focusApp = ''; if (appSheet) { closeAppSheet(true); } }
     $('title').textContent = TITLES[tab];
     document.title = tab === 'activity' ? 'Deploy' : TITLES[tab] + ' – Deploy';
     ['activity', 'apps', 'settings'].forEach(function (t) { $('v-' + t).hidden = t !== tab; });
@@ -654,7 +658,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     e.preventDefault();
     if (location.pathname === a.getAttribute('href') && !location.search) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
     var href = a.getAttribute('href');
-    var go = function () { history.pushState(null, '', href); window.scrollTo(0, 0); route(); };
+    var go = function () { address(href); window.scrollTo(0, 0); route(); };
     if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) { go(); return; }
     // The other tabs' data is already at hand, so the new page is drawn inside the switch, never blank.
     var order = ['activity', 'apps', 'settings'];
@@ -666,7 +670,6 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       document.startViewTransition(go).finished.finally(function () { root.classList.remove('tx'); });
     } catch (err) { root.classList.remove('tx'); go(); }
   });
-  window.addEventListener('popstate', route);
 
   // ---------- Activity ----------
   var pipes = null, metrics = null, openPush = {};
@@ -1090,7 +1093,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     el.innerHTML = '<div class="grab" aria-hidden="true"></div><div id="appsheet-in"></div>';
     document.body.appendChild(scrim); document.body.appendChild(el);
     renderAppSheet();
-    if (location.search.indexOf('app=') < 0) { history.replaceState(null, '', '/apps?app=' + encodeURIComponent(name)); }
+    address('/apps?app=' + encodeURIComponent(name));
     requestAnimationFrame(function () { scrim.classList.add('on'); el.classList.add('on'); });
     scrim.addEventListener('click', function () { closeAppSheet(); });
     el.addEventListener('click', function (e) {
@@ -1103,7 +1106,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   }
   function closeAppSheet(now) {
     var el = $('appsheet'), sc = $('appscrim'), was = appSheet; appSheet = '';
-    if (location.search.indexOf('app=') >= 0) { history.replaceState(null, '', '/apps'); }
+    if (location.search.indexOf('app=') >= 0) { address('/apps'); }
     if (!el) { return; }
     el.id = ''; sc.id = '';
     if (now) { el.remove(); sc.remove(); return; }
@@ -1330,7 +1333,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     var tg = t.closest('[data-tabgo]');
     if (tg) { var ta = document.querySelector('.tabbar a[href="' + tg.dataset.tabgo + '"]'); if (ta) { ta.click(); } return; }
     var go = t.closest('[data-goto]');
-    if (go) { history.pushState(null, '', '/apps?app=' + encodeURIComponent(go.dataset.goto)); window.scrollTo(0, 0); route(); return; }
+    if (go) { address('/apps?app=' + encodeURIComponent(go.dataset.goto)); window.scrollTo(0, 0); route(); return; }
     var mo = t.closest('[data-more]');
     if (mo) { showAll[mo.dataset.more] = !showAll[mo.dataset.more]; renderActivity(); return; }
     var pr = t.closest('[data-push]');
