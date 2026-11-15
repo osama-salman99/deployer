@@ -97,7 +97,7 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
 .section { margin-top:22px; }
 .section:first-child { margin-top:8px; }
 .section > h2 { font-size:13px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--faint);
-  margin:0 4px 8px; display:flex; align-items:center; gap:8px; }
+  margin:0 0 8px; display:flex; align-items:center; gap:8px; }
 
 /* ── the calm line while Health still deploys ── */
 .watch { display:flex; align-items:center; gap:10px; margin-top:8px; padding:10px 14px; border-radius:14px;
@@ -305,7 +305,24 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
   font-size:15px; font-weight:600; opacity:0; transition:opacity .2s; pointer-events:none; }
 .toast.on { opacity:1; }
 
-/* Faint shapes where the pushes will appear, until Deploy first answers. */
+/* ── switching tabs: the old page's picture slides 24px away and fades (170 ms), the new one slides in
+   from the side its tab lies on (280 ms). The tab bar and the badge keep layers of their own, never moved. ── */
+html.tx .bar { view-transition-name:tx-head; }
+html.tx main { view-transition-name:tx-page; }
+html.tx .tabbar { view-transition-name:tx-bar; }
+html.tx #osmosis-ver { view-transition-name:tx-badge; }
+::view-transition-old(root), ::view-transition-new(root),
+::view-transition-group(tx-page), ::view-transition-group(tx-head),
+::view-transition-group(tx-bar), ::view-transition-new(tx-bar),
+::view-transition-group(tx-badge), ::view-transition-new(tx-badge) { animation:none; }
+::view-transition-old(tx-bar), ::view-transition-old(tx-badge) { display:none; }
+::view-transition-old(tx-page), ::view-transition-old(tx-head) { animation:tx-out 170ms cubic-bezier(.4,0,1,1) both; }
+::view-transition-new(tx-page), ::view-transition-new(tx-head) { animation:tx-in 280ms cubic-bezier(.2,.8,.2,1) both; }
+@keyframes tx-out { to { opacity:0; transform:translateX(calc(-1 * var(--tx-dx, 24px))); } }
+@keyframes tx-in { from { opacity:0; transform:translateX(var(--tx-dx, 24px)); } }
+
+/* A faint shape where the pushes will appear, until Deploy first answers: the size of the usual
+   "Nothing on its way" card, so the page doesn't jump when it arrives. */
 .ghost { padding:14px; display:flex; flex-direction:column; gap:12px; }
 .ghost i { display:block; height:var(--h, 14px); width:var(--w, 60%); border-radius:7px; background:var(--panel-2); }
 </style>
@@ -321,8 +338,7 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
   <section class="view" id="v-activity" data-path="/">
     <div class="section" id="s-fail" hidden><h2>Needs you</h2><div class="list" id="fail"></div></div>
     <div class="section" id="s-now"><h2>Now</h2><div class="list" id="now">
-      <div class="card ghost" aria-hidden="true"><i style="--w:38%;--h:17px"></i><i style="--w:82%"></i><i style="--w:100%;--h:8px"></i></div>
-      <div class="card ghost" aria-hidden="true"><i style="--w:30%;--h:17px"></i><i style="--w:70%"></i><i style="--w:100%;--h:8px"></i></div>
+      <div class="card ghost" aria-hidden="true"><i style="--w:55%;--h:22px"></i></div>
     </div></div>
     <div class="section" id="s-speed" hidden><h2>Last 7 days</h2><div class="list"><div class="card stat" id="stat" hidden></div><div class="card stat" id="week" hidden></div><div class="group byapp" id="byapp" hidden></div></div></div>
     <div class="section" id="s-recent" hidden><h2>Recent</h2><div class="list" id="recent-wrap"><div class="group" id="recent"></div></div></div>
@@ -487,9 +503,18 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
     var a = e.target.closest('a[data-tab]'); if (!a || e.metaKey || e.ctrlKey) { return; }
     e.preventDefault();
     if (location.pathname === a.getAttribute('href') && !location.search) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
-    history.pushState(null, '', a.getAttribute('href'));
-    window.scrollTo(0, 0);
-    route();
+    var href = a.getAttribute('href');
+    var go = function () { history.pushState(null, '', href); window.scrollTo(0, 0); route(); };
+    if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) { go(); return; }
+    // The other tabs' data is already at hand, so the new page is drawn inside the switch, never blank.
+    var order = ['activity', 'apps', 'settings'];
+    var dir = Math.sign(order.indexOf(TABS[href] || 'activity') - order.indexOf(tab)) || 1;
+    var root = document.documentElement;
+    root.style.setProperty('--tx-dx', dir * 24 + 'px');
+    root.classList.add('tx');
+    try {
+      document.startViewTransition(go).finished.finally(function () { root.classList.remove('tx'); });
+    } catch (err) { root.classList.remove('tx'); go(); }
   });
   window.addEventListener('popstate', route);
 
@@ -812,6 +837,16 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
   var saved = null, draft = null, reveal = {}, sheet = null, cfgErr = '';
   function clone(x) { return JSON.parse(JSON.stringify(x)); }
   function dirty() { return !!(saved && draft && JSON.stringify(saved) !== JSON.stringify(draft)); }
+  // Fetch and decode every app's icon as soon as their addresses are known, so the Apps tab
+  // draws them with their names instead of a moment later.
+  var warm = {};
+  function warmIcons() {
+    Object.keys(iconURL).forEach(function (k) {
+      var u = iconURL[k]; if (warm[u]) { return; }
+      var im = new Image(); im.src = u; warm[u] = im;
+      if (im.decode) { im.decode().catch(function () {}); }
+    });
+  }
   function loadConfig(force) {
     if (dirty() && !force) { return Promise.resolve(); }
     return api('/api/config').then(function (r) {
@@ -821,6 +856,7 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
         c.services = c.services || [];
         saved = c; draft = clone(c); cfgErr = '';
         c.services.forEach(function (s) { if (s.public_url) { iconURL[s.name] = s.public_url.replace(/\/+$/, '') + '/favicon.svg'; } });
+        warmIcons();
         renderSettings(); renderApps();
       });
     }).catch(function () {});
@@ -1046,7 +1082,8 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
   loadMode();
   route();
   // The other tabs' data, fetched once the first one is up, so switching to Apps never opens on an empty page.
-  setTimeout(function () { if (!status) { loadStatus(); } if (!metrics) { loadMetrics(); } }, 600);
+  // The settings bring the apps' addresses, so their icons are fetched and decoded before the Apps tab opens.
+  setTimeout(function () { if (!status) { loadStatus(); } if (!metrics) { loadMetrics(); } if (!saved) { loadConfig(); } }, 600);
 })();
 </script>
 </body>
