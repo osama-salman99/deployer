@@ -152,7 +152,9 @@ func loadMetricsSeen() {
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
 		var m PushMetric
-		if json.Unmarshal(sc.Bytes(), &m) == nil {
+		// A push written twice (Health and Deploy both did at the switch-over)
+		// counts once.
+		if json.Unmarshal(sc.Bytes(), &m) == nil && !metricsSeen[metricKey(m.Service, m.Run)] {
 			metricsSeen[metricKey(m.Service, m.Run)] = true
 			noteRecent(m)
 		}
@@ -225,14 +227,15 @@ func HandleDeployMetrics(w http.ResponseWriter, r *http.Request) {
 		limit = n
 	}
 	only := r.URL.Query().Get("service")
-	out := []PushMetric{}
+	out, seen := []PushMetric{}, map[string]bool{}
 	metricsMu.Lock()
 	f, err := os.Open(metricsFile)
 	if err == nil {
 		sc := bufio.NewScanner(f)
 		for sc.Scan() {
 			var m PushMetric
-			if json.Unmarshal(sc.Bytes(), &m) == nil && (only == "" || m.Service == only) {
+			if json.Unmarshal(sc.Bytes(), &m) == nil && (only == "" || m.Service == only) && !seen[metricKey(m.Service, m.Run)] {
+				seen[metricKey(m.Service, m.Run)] = true
 				out = append(out, m)
 			}
 		}

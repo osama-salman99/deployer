@@ -81,3 +81,26 @@ func TestMetricsRecordEachFinishedPushOnce(t *testing.T) {
 		t.Errorf("served %s", rec.Body.String())
 	}
 }
+
+// At the switch-over from Health, both apps wrote the same push to the file.
+// Such a push is served once and counts once in the estimates.
+func TestMetricsCountAPushWrittenTwiceOnce(t *testing.T) {
+	metricsFile = filepath.Join(t.TempDir(), "m.jsonl")
+	metricsSeen = nil
+	line := func(run int64, build float64) string {
+		b, _ := json.Marshal(PushMetric{At: 1_800_000_000 + run, Service: "svc", Run: run, Outcome: "live", BuildSec: build, DeploySec: 5, TotalSec: build + 5})
+		return string(b) + "\n"
+	}
+	os.WriteFile(metricsFile, []byte(line(1, 25)+line(1, 25)+line(2, 40)), 0o644)
+
+	rec := httptest.NewRecorder()
+	HandleDeployMetrics(rec, httptest.NewRequest("GET", "/api/deploy-metrics?service=svc", nil))
+	var got []PushMetric
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || len(got) != 2 {
+		t.Errorf("served %d pushes, want 2: %s", len(got), rec.Body.String())
+	}
+	// The median of 25 and 40 (one each) is 40; counting 25 twice would make it 25.
+	if b, _ := Estimates("svc"); b != 40 {
+		t.Errorf("build estimate = %v, want 40", b)
+	}
+}
