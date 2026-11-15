@@ -132,6 +132,9 @@ func PollBuilds() {
 		case repo := <-nudges:
 			refreshBuilds(repo)
 		case <-tick.C:
+			if githubPaused() {
+				continue
+			}
 			if anyBuilding() || time.Since(last) >= idleInterval {
 				refreshAll()
 				last = time.Now()
@@ -167,7 +170,9 @@ func refreshBuilds(repo string) {
 	}
 	newEtag, changed, err := ghGet(fmt.Sprintf("https://api.github.com/repos/%s/actions/runs?branch=master&per_page=6", repo), etag, &body)
 	if err != nil {
-		log.Printf("deployer: cannot read builds for %s: %v", repo, err)
+		if !githubPaused() { // the pause was logged once, with its reset time
+			log.Printf("deployer: cannot read builds for %s: %v", repo, err)
+		}
 		return
 	}
 	step, started := "", int64(0)
@@ -220,6 +225,44 @@ func runJobs(repo string, run int64) (ghJobs, bool) {
 	return body, err == nil
 }
 
+// runningJobs is the last answer about each repo's running build, kept with its ETag:
+// it is asked for every 10 s while the build runs, and an unchanged (304) answer is
+// not counted against GitHub's hourly limit.
+var (
+	runningMu   sync.Mutex
+	runningJobs = map[string]struct {
+		run  int64
+		etag string
+		body ghJobs
+	}{}
+)
+
+func liveJobs(repo string, run int64) (ghJobs, bool) {
+	runningMu.Lock()
+	prev := runningJobs[repo]
+	runningMu.Unlock()
+	etag := ""
+	if prev.run == run {
+		etag = prev.etag
+	}
+	var body ghJobs
+	newEtag, changed, err := ghGet(fmt.Sprintf("https://api.github.com/repos/%s/actions/runs/%d/jobs", repo, run), etag, &body)
+	if err != nil {
+		return body, false
+	}
+	if !changed {
+		return prev.body, true
+	}
+	runningMu.Lock()
+	runningJobs[repo] = struct {
+		run  int64
+		etag string
+		body ghJobs
+	}{run, newEtag, body}
+	runningMu.Unlock()
+	return body, true
+}
+
 // jobSeconds is when a finished run's jobs started and how long they ran, first
 // start to last end, or 0 if GitHub cannot say.
 func jobSeconds(repo string, run int64) (int64, float64) {
@@ -247,7 +290,7 @@ func jobSeconds(repo string, run int64) (int64, float64) {
 // it is doing — the Release workflows spend most of their time in one or two —
 // and when its job started (0 while it still waits for a runner).
 func currentStep(repo string, run int64) (string, int64) {
-	body, ok := runJobs(repo, run)
+	body, ok := liveJobs(repo, run)
 	if !ok {
 		return "", 0
 	}

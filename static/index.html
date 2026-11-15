@@ -212,6 +212,7 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
   font-weight:700; font-size:15px; color:var(--soft); overflow:hidden; }
 .appicon img { width:26px; height:26px; display:block; }
 .alerts { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+.alerts[hidden] { display:none; }
 .alerts button { border:0; min-height:44px; padding:0 14px; height:auto; cursor:pointer; font-size:15px; }
 .app { scroll-margin-top:calc(12px + max(env(safe-area-inset-top), var(--safe-top-last, 0px)) + 1.75rem); }
 .app.flash { animation:flash 2.2s ease-out; }
@@ -332,6 +333,7 @@ html.tx .tabbar { view-transition-name:tx-bar; }
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
     <span>Watching: Health deploys for now</span>
   </div>
+  <div class="alerts" id="gh-limit" hidden></div>
 
   <section class="view" id="v-activity" data-path="/">
     <div class="section" id="s-fail" hidden><h2>Needs you</h2><div class="list" id="fail"></div></div>
@@ -475,8 +477,21 @@ html.tx .tabbar { view-transition-name:tx-bar; }
       var was = mode.active;
       mode = { active: !!m.active, known: true };
       $('watch').hidden = mode.active;
+      ghUntil = (m.github_paused_until || 0) * 1000;
+      showGitHubLimit();
       if (was !== mode.active) { renderAll(); }
     }).catch(function () {});
+  }
+  // GitHub's hourly request limit is used up: Deploy waits for the reset, then carries on by itself.
+  var ghUntil = 0, ghTimer = 0;
+  function showGitHubLimit() {
+    var left = ghUntil - Date.now(), el = $('gh-limit');
+    clearTimeout(ghTimer);
+    if (left <= 0) { el.hidden = true; el.textContent = ''; return; }
+    var at = new Date(ghUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    el.innerHTML = '<span class="chip amber" title="Deploy pauses its GitHub calls and resumes on its own">GitHub limit, resumes ' + esc(at) + '</span>';
+    el.hidden = false;
+    ghTimer = setTimeout(function () { ghUntil = 0; showGitHubLimit(); loadMode(); }, left + 1500);
   }
   function lockedWhy() { return mode.active ? '' : '<span class="why">' + I.lock + WATCH_WHY + '</span>'; }
 

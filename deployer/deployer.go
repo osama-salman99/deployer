@@ -620,6 +620,13 @@ func Deploy(s Service, tag string) error {
 			}
 			return nil
 		}
+		// GitHub's hourly limit is used up: another try now fails the same way, and
+		// counting it would write a good release off. Stop without a failure record;
+		// the poller deploys it when the limit resets.
+		if githubPaused() {
+			log.Printf("deployer: %s %s waits for GitHub (%v)", s.Name, tag, err)
+			return err
+		}
 	}
 
 	// Every attempt is spent. Remember the tag so the poller stops retrying it, and
@@ -781,7 +788,7 @@ type ghRelease struct {
 
 // Release lookups sit on the path that serves the config page, so a stalled
 // connection to GitHub must not hang it.
-var ghClient = &http.Client{Timeout: 10 * time.Second}
+var ghClient = &http.Client{Timeout: 10 * time.Second, Transport: ghTransport{}}
 
 // downloadClient fetches release assets. It runs while holding the per-service
 // deploy lock, so a stalled or black-holed transfer must eventually fail and
@@ -792,12 +799,12 @@ var ghClient = &http.Client{Timeout: 10 * time.Second}
 // generous overall ceiling a legitimate transfer needs.
 var downloadClient = &http.Client{
 	Timeout: 10 * time.Minute,
-	Transport: &http.Transport{
+	Transport: ghTransport{base: &http.Transport{
 		DialContext:           (&net.Dialer{Timeout: 30 * time.Second}).DialContext,
 		TLSHandshakeTimeout:   30 * time.Second,
 		ResponseHeaderTimeout: 60 * time.Second,
 		IdleConnTimeout:       90 * time.Second,
-	},
+	}},
 }
 
 // fetchRelease is a var so a test can serve a release without GitHub.
@@ -1069,7 +1076,7 @@ func pollOnce() {
 		// Look up disabled services too: they do not deploy, but the config page
 		// still shows how far behind they have drifted.
 		rel := latestFor(s.Repo)
-		if rel.Err != "" {
+		if rel.Err != "" && !githubPaused() {
 			log.Printf("deployer: cannot read releases for %s: %s", s.Name, rel.Err)
 		}
 		if !s.Enabled || rel.Tag == "" || rel.Tag == deployedTag(s) {

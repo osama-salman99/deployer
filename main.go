@@ -112,7 +112,13 @@ func newMux() *authz.Mux {
 func handleMode(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
-	json.NewEncoder(w).Encode(map[string]any{"in_charge": deployer.InCharge(), "active": deployer.Active()})
+	// When GitHub's hourly limit paused Deploy's GitHub calls, the page shows until when.
+	var ghPausedUntil int64
+	if t := deployer.GitHubPausedUntil(); !t.IsZero() {
+		ghPausedUntil = t.Unix()
+	}
+	json.NewEncoder(w).Encode(map[string]any{"in_charge": deployer.InCharge(), "active": deployer.Active(),
+		"github_paused_until": ghPausedUntil})
 }
 
 // ---------- the VPS-only listener ----------
