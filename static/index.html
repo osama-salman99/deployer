@@ -265,6 +265,7 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
 .svc { padding:0; }
 .svc .row { min-height:60px; }
 .addrow { color:var(--tint); font-weight:600; }
+.more-row { justify-content:center; min-height:48px; font-size:15px; }
 .addrow svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; }
 .savebar { position:fixed; left:0; right:0; margin:0 auto; width:min(calc(100% - 32px), 420px); z-index:30;
   bottom:calc(env(safe-area-inset-bottom) + 92px); padding:10px; border-radius:22px; display:flex; align-items:center; gap:10px;
@@ -545,6 +546,13 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
 
   // ---------- Activity ----------
   var pipes = null, metrics = null, openPush = {};
+  // Long lists show their first few rows; a last row opens the rest.
+  var showAll = { recent: false, byapp: false }, FEW = { recent: 6, byapp: 5 };
+  function moreRow(list, n) { return { key: 'more', html: '<button class="row addrow more-row" type="button" data-more="' + list + '">' + (showAll[list] ? 'Show fewer' : 'Show ' + n + ' more') + '</button>' }; }
+  function few(list, items) {
+    if (items.length <= FEW[list] + 1) { return items; }
+    return (showAll[list] ? items : items.slice(0, FEW[list])).concat([moreRow(list, items.length - FEW[list])]);
+  }
   var STAGE = {
     queued: ['Queued', 'grey'], building: ['Building', 'blue'], releasing: ['Releasing', 'blue'], waiting: ['In line', 'blue'],
     deploying: ['Deploying', 'blue'], live: ['Live', 'green'], build_failed: ['Build failed', 'red'], deploy_failed: ['Deploy failed', 'red']
@@ -609,7 +617,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       (r.queue ? '<i style="flex:' + r.queue + ';background:var(--faint);opacity:.5"></i>' : '') +
       (r.build ? '<i style="flex:' + r.build + ';background:var(--blue)"></i>' : '') +
       (r.deploy ? '<i style="flex:' + r.deploy + ';background:var(--green)"></i>' : '') + '</div>' +
-      '<div class="figs">' + (r.queue ? '<span class="fig num">' + I.clock + 'waited ' + dur(r.queue) + '</span>' : '') +
+      '<div class="figs">' + (r.total ? '<span class="fig num">' + I.timer + dur(r.total) + ' in all</span>' : '') + (r.queue ? '<span class="fig num">' + I.clock + 'waited ' + dur(r.queue) + '</span>' : '') +
       (r.build ? '<span class="fig num">built in ' + dur(r.build) + '</span>' : '') + (r.deploy ? '<span class="fig num">deployed in ' + dur(r.deploy) + '</span>' : '') + '</div>' : '';
     var link = r.url ? r.url : r.repo && r.sha ? 'https://github.com/' + r.repo + '/commit/' + r.sha : '';
     return '<div class="' + (open ? 'open' : '') + '">' +
@@ -619,8 +627,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
         '<span class="name">' + esc(r.name) + '</span><span class="ver">' + esc(r.version) + '</span>') +
         (ok ? '' : '<span class="chip red">' + esc(STAGE[r.outcome] ? STAGE[r.outcome][0] : 'Failed') + '</span>') + '</span>' +
       '<span class="sub">' + esc(r.title) + '</span></span>' +
-      '<span class="figs stack"><span class="fig num">' + esc(ago(r.at)) + '</span>' +
-      (r.total ? '<span class="fig num">' + I.timer + dur(r.total) + '</span>' : '') + '</span>' + I.chev + '</button>' +
+      '<span class="fig num">' + esc(ago(r.at)) + '</span>' + I.chev + '</button>' +
       '<div class="more"' + (open ? '' : ' hidden') + '>' + (r.body ? bodyHTML(r) : '') + split +
       (r.by ? '<div class="figs"><span class="fig">' + I.person + esc(r.by) + '</span></div>' : '') +
       (link ? '<div class="links"><a href="' + esc(link) + '" target="_blank" rel="noopener">' + I.ext + (r.url ? (ok ? 'Build on GitHub' : 'Build log') : 'Commit on GitHub') + '</a></div>' : '') +
@@ -667,7 +674,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     rows.sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
     rows = rows.slice(0, 25);
     $('s-recent').hidden = !rows.length;
-    keyed($('recent'), rows.map(function (r) { return { key: r.key, html: recentRow(r) }; }));
+    keyed($('recent'), few('recent', rows.map(function (r) { return { key: r.key, html: recentRow(r) }; })));
     var weekAgo = now() - 7 * 86400;
     var lives = (metrics || []).filter(function (m) { return m.outcome === 'live' && m.total_sec > 0 && m.at >= weekAgo; }).map(function (m) { return m.total_sec; });
     var stat = $('stat');
@@ -683,9 +690,9 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   // Where push time went over the last 7 days: waiting for a build runner, building, waiting for
   // Deploy (one deploy at a time), deploying. The runner share says whether two runners are enough.
   var PARTS = [
-    ['runner', 'waiting for a runner', 'var(--faint);opacity:.5', 'Waiting for a free build runner'],
+    ['runner', 'runner', 'var(--faint);opacity:.5', 'Waiting for a free build runner'],
     ['build', 'build', 'var(--blue)', 'Building'],
-    ['line', 'waiting for Deploy', 'var(--faint);opacity:.25', 'Built, waiting while Deploy installs another app'],
+    ['line', 'queue', 'var(--faint);opacity:.25', 'Built, waiting while Deploy installs another app'],
     ['deploy', 'deploy', 'var(--green)', 'Installing and starting']
   ];
   function renderWeek() {
@@ -701,9 +708,8 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     $('s-speed').hidden = n < 3 && $('stat').hidden;
     if (n >= 3 && all > 0) {
       var share = function (k) { return Math.round(sum[k] / all * 100); };
-      morph(week, frag('<div class="card stat" id="week"><div class="big"><span style="display:flex;flex-direction:column;gap:2px"><b class="num">' + share('runner') + '%</b><span>of push time waiting for a build runner</span></span>' +
-        '<span class="figs" style="flex-direction:column;align-items:flex-end;gap:4px"><span class="fig num" title="Pushes that went live in the last 7 days">' + I.ok + n + ' live</span>' +
-        (failed ? '<span class="chip red" title="Pushes that failed in the last 7 days">' + failed + ' failed</span>' : '') + '</span></div>' +
+      morph(week, frag('<div class="card stat" id="week"><div class="figs"><span class="fig num" title="Pushes that went live in the last 7 days">' + I.ok + n + ' live</span>' +
+        (failed ? '<span class="chip red" title="Pushes that failed in the last 7 days">' + failed + ' failed</span>' : '') + '</div>' +
         '<div class="split thick" aria-hidden="true">' + PARTS.map(function (p) { return sum[p[0]] > 0 ? '<i style="flex:' + sum[p[0]].toFixed(0) + ';background:' + p[2] + '"></i>' : ''; }).join('') + '</div>' +
         '<div class="figs">' + PARTS.map(function (p) {
           return '<span class="fig num" title="' + esc(p[3]) + ', ' + dur(sum[p[0]]) + ' in all"><i class="sw" style="background:' + p[2] + '"></i>' + p[1] + ' ' + share(p[0]) + '%</span>';
@@ -716,7 +722,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       .sort(function (a, b) { return b.t.total - a.t.total; });
     var top = apps.length ? apps[0].t.total : 1;
     $('byapp').hidden = apps.length < 2;
-    keyed($('byapp'), apps.map(function (a) {
+    keyed($('byapp'), few('byapp', apps.map(function (a) {
       var t = a.t, w = Math.max(4, t.total / top * 100);
       return { key: a.name, html: '<button class="row" type="button" data-goto="' + esc(a.name) + '">' +
         '<span class="main"><span class="name">' + esc(a.name) + '</span>' +
@@ -725,7 +731,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
         (t.b ? '<i style="flex:' + t.b + ';background:var(--blue)"></i>' : '') +
         (t.d ? '<i style="flex:' + t.d + ';background:var(--green)"></i>' : '') + '</span></span></span>' +
         '<span class="fig num" title="Its usual push: waiting ' + dur(t.w) + ', build ' + dur(t.b) + ', deploy ' + dur(t.d) + '">' + I.timer + dur(t.total) + '</span>' + I.chev + '</button>' };
-    }));
+    })));
   }
   function loadPipes() {
     return getJSON('/api/pipelines').then(function (p) {
@@ -780,7 +786,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
         '<span class="fig num"><i class="sw" style="background:var(--green)"></i>deploy ' + dur(t.d) + '</span>' +
         (t.w >= 5 ? '<span class="fig num" title="Waiting for a build runner or for Deploy"><i class="sw" style="background:var(--faint);opacity:.5"></i>waiting ' + dur(t.w) + '</span>' : '') + '</div></div>';
     }
-    return html + '<div class="hist">' + list.slice(0, 10).map(function (m) { return recentRow(metricRow(m, 'a:'), true); }).join('') + '</div>';
+    return html + '<div class="hist">' + list.slice(0, 5).map(function (m) { return recentRow(metricRow(m, 'a:'), true); }).join('') + '</div>';
   }
   // Put a release on by hand: the newest one when the app is behind (or has none yet), else the
   // same one again. A failed app has Retry instead, and nothing is offered while one is going on.
@@ -823,7 +829,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     var retry = st.failed ? '<div class="actions" style="padding:0 14px 12px"><button class="btn primary" type="button" data-retry="' + esc(s.name) + '"' + (mode.active ? '' : ' disabled') + '>' + I.retry + 'Retry ' + esc(shortVer(s.failed_tag)) + '</button>' + lockedWhy() + '</div>' : '';
     var res = decomResult[s.name];
     var more = '<div class="more"' + (open ? '' : ' hidden') + '><div class="kv"><div class="figs">' +
-      (s.tag ? '<span class="fig num">' + I.flag + esc(s.tag) + '</span>' : '<span class="fig">Never deployed</span>') +
+      (s.tag ? '' : '<span class="fig">Never deployed</span>') +
       (s.deployed_at ? '<span class="fig num">' + I.clock + esc(ago(Date.parse(s.deployed_at) / 1000)) + '</span>' : '') + '</div>' +
       (s.latest && !s.up_to_date ? '<div class="figs"><span class="fig num">Newest release ' + esc(s.latest) + '</span></div>' : '') +
       (s.latest_err ? '<div class="figs"><span class="chip amber">Cannot see its releases</span><span class="fig" title="' + esc(String(s.latest_err).slice(0, 90)) + '">' + I.flag + esc(releaseWhy(s.latest_err)) + '</span></div>' : '') +
@@ -906,6 +912,8 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   function toggle(attr, on, label) {
     return '<label class="switch"><input type="checkbox" ' + attr + (on ? ' checked' : '') + ' aria-label="' + esc(label) + '"><span></span></label>';
   }
+  // The repo under an app's name only when it is called something else (deploy lives in deployer).
+  function repoName(s) { var r = String(s.repo || '').split('/').pop(); return r && r !== s.name ? r : ''; }
   function renderSettings() {
     var box = $('settings');
     if (cfgErr) { box.innerHTML = '<div class="card calm">' + esc(cfgErr) + '</div>'; return; }
@@ -913,7 +921,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     var svcs = draft.services.map(function (s, i) {
       return '<div class="svc" data-key="s' + i + '"><div class="row" style="cursor:default">' +
         '<button type="button" data-edit="' + i + '" style="flex:1;min-width:0;display:flex;align-items:center;gap:12px;border:0;background:none;text-align:left;cursor:pointer;min-height:44px">' +
-        '<span class="main"><span class="name">' + esc(s.name || 'New app') + '</span><span class="sub">' + esc(s.repo || '') + '</span></span>' + I.chev + '</button>' +
+        '<span class="main"><span class="name">' + esc(s.name || 'New app') + '</span>' + (repoName(s) ? '<span class="sub">' + esc(repoName(s)) + '</span>' : '') + '</span>' + I.chev + '</button>' +
         toggle('data-enable="' + i + '"', s.enabled, 'Deploy ' + (s.name || 'this app')) + '</div></div>';
     }).join('');
     var html = '<div class="section"><h2>Deploys</h2><div class="group">' +
@@ -1048,6 +1056,8 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     if (go) { history.pushState(null, '', '/apps?app=' + encodeURIComponent(go.dataset.goto)); window.scrollTo(0, 0); route(); return; }
     var jump = t.closest('[data-jump]');
     if (jump) { jumpTo(jump.dataset.jump); return; }
+    var mo = t.closest('[data-more]');
+    if (mo) { showAll[mo.dataset.more] = !showAll[mo.dataset.more]; renderActivity(); return; }
     var pr = t.closest('[data-push]');
     if (pr && !t.closest('a')) { var k = pr.dataset.push; openPush[k] = !openPush[k]; if (tab === 'apps') { renderApps(); } else { renderActivity(); } return; }
     var ap = t.closest('[data-app]');
