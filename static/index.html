@@ -239,9 +239,9 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
 .days { display:flex; gap:8px; }
 .day { flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; gap:4px; }
 .day .n { font-size:13px; color:var(--soft); height:17px; }
-.day .bar { width:100%; max-width:28px; height:64px; display:flex; flex-direction:column; justify-content:flex-end; gap:2px; }
-.day .bar > i { display:block; width:100%; min-height:3px; border-radius:4px; background:var(--soft); opacity:.45; }
-.day .bar > i.bad { background:var(--red); opacity:1; }
+.day .dbar { width:100%; max-width:28px; height:64px; display:flex; flex-direction:column; justify-content:flex-end; gap:2px; }
+.day .dbar > i { display:block; width:100%; min-height:3px; border-radius:4px; background:var(--soft); opacity:.45; }
+.day .dbar > i.bad { background:var(--red); opacity:1; }
 .day .d { font-size:13px; color:var(--faint); }
 .day .d.now { color:var(--ink); font-weight:600; }
 .split.thick > i { border-radius:4px; }
@@ -850,7 +850,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
         '<div class="days" role="img" aria-label="' + esc(said.map(function (x) { return x.t; }).join('; ')) + '">' + days.map(function (d, i) {
           var n = d.live + d.bad;
           return '<span class="day" title="' + esc(said[i].t) + '"><span class="n num">' + (n || '') + '</span>' +
-            '<span class="bar">' + (d.bad ? '<i class="bad" style="height:' + (d.bad / most * 100).toFixed(1) + '%"></i>' : '') +
+            '<span class="dbar">' + (d.bad ? '<i class="bad" style="height:' + (d.bad / most * 100).toFixed(1) + '%"></i>' : '') +
             (d.live ? '<i style="height:' + (d.live / most * 100).toFixed(1) + '%"></i>' : '') + '</span>' +
             '<span class="d' + (i === 6 ? ' now' : '') + '">' + said[i].n + '</span></span>';
         }).join('') + '</div></div>'));
