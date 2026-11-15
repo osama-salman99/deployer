@@ -96,8 +96,10 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
 .view[hidden] { display:none; }
 .section { margin-top:22px; }
 .section:first-child { margin-top:8px; }
-.section > h2 { font-size:13px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--faint);
+.section > h2, .subhead { font-size:13px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--faint);
   margin:0 0 8px; display:flex; align-items:center; gap:8px; }
+.subhead { margin:12px 0 -2px; }
+.subhead[hidden] { display:none; }
 
 /* ── the calm line while Health still deploys ── */
 .watch { display:flex; align-items:center; gap:10px; margin-top:8px; padding:10px 14px; border-radius:14px;
@@ -194,9 +196,6 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
 /* The figure's text, not its icon, sets its baseline, so it lines up with the big number beside it. */
 .stat .big .fig { align-items:baseline; }
 .stat .big .fig svg { align-self:center; }
-.range { position:relative; height:8px; border-radius:4px; background:var(--panel-2); }
-.range > i { position:absolute; left:0; top:0; bottom:0; border-radius:4px; background:var(--soft); opacity:.55; }
-.range > b { position:absolute; top:-3px; width:3px; height:14px; border-radius:2px; background:var(--amber); }
 .okmark, .badmark { width:22px; height:22px; flex:none; border-radius:50%; display:grid; place-items:center; }
 .okmark { background:color-mix(in srgb, var(--green) 15%, transparent); color:var(--green); }
 .badmark { background:color-mix(in srgb, var(--red) 15%, transparent); color:var(--red); }
@@ -216,6 +215,22 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
 @keyframes fadein { from { opacity:0; } }
 @media (prefers-reduced-motion: reduce) { #s-speed, #s-recent { animation:none; } }
 .split.thick { height:10px; }
+.stat .head { display:flex; flex-direction:column; gap:2px; }
+/* The four stages of a typical push, one per line: swatch, what it is, how long. */
+.stages { display:flex; flex-direction:column; gap:6px; }
+.stage { display:flex; align-items:center; gap:10px; font-size:15px; color:var(--soft); }
+.stage .what { flex:1; min-width:0; }
+.stage .num { color:var(--ink); }
+.stage .sw { width:12px; height:12px; }
+/* Pushes per day: a bar per day on one scale, failed ones in red on top. */
+.days { display:flex; gap:8px; }
+.day { flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; gap:4px; }
+.day .n { font-size:13px; color:var(--soft); height:17px; }
+.day .bar { width:100%; max-width:28px; height:64px; display:flex; flex-direction:column; justify-content:flex-end; gap:2px; }
+.day .bar > i { display:block; width:100%; min-height:3px; border-radius:4px; background:var(--soft); opacity:.45; }
+.day .bar > i.bad { background:var(--red); opacity:1; }
+.day .d { font-size:13px; color:var(--faint); }
+.day .d.now { color:var(--ink); font-weight:600; }
 .split.thick > i { border-radius:4px; }
 .byapp .row { min-height:56px; }
 .byapp .main { gap:6px; }
@@ -379,7 +394,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       <div class="card hero ghost" aria-hidden="true"><span class="mark"></span><span class="main"><i style="--w:45%;--h:24px"></i><i style="--w:70%;--h:16px"></i></span></div>
     </div></div>
     <div class="section" id="s-recent" hidden><h2>Recent</h2><div class="list" id="recent-wrap"><div class="group" id="recent"></div></div></div>
-    <div class="section" id="s-speed" hidden><h2>Last 7 days</h2><div class="list"><div class="card stat" id="stat" hidden></div><div class="card stat" id="week" hidden></div><div class="group byapp" id="byapp" hidden></div></div></div>
+    <div class="section" id="s-speed" hidden><h2>Last 7 days</h2><div class="list"><div class="card stat" id="stat" hidden></div><div class="card stat" id="week" hidden></div><h2 class="subhead" id="byapp-h" hidden>Usual push per app</h2><div class="group byapp" id="byapp" hidden></div></div></div>
   </section>
 
   <section class="view" id="v-apps" data-path="/apps" hidden>
@@ -778,44 +793,57 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     }
     $('s-recent').hidden = !rows.length;
     keyed($('recent'), few('recent', rows.map(function (r) { return { key: r.key, html: recentRow(r) }; })));
-    var weekAgo = now() - 7 * 86400;
-    var lives = (metrics || []).filter(function (m) { return m.outcome === 'live' && m.total_sec > 0 && m.at >= weekAgo; }).map(function (m) { return m.total_sec; });
-    var stat = $('stat');
-    stat.hidden = lives.length < 3;
-    if (lives.length >= 3) {
-      var typ = median(lives), slow = pct(lives, 0.9), top = Math.max(slow * 1.15, typ * 1.3);
-      morph(stat, frag('<div class="card stat" id="stat"><div class="big"><span style="display:flex;flex-direction:column;gap:2px"><b class="num">' + dur(typ) + '</b><span>Typical push to live</span></span>' +
-        '<span class="fig num" title="Nine in ten of these ' + lives.length + ' pushes were live within this">' + I.timer + 'slow ' + dur(slow) + '</span></div>' +
-        '<div class="range" aria-hidden="true"><i style="width:' + (typ / top * 100).toFixed(1) + '%"></i><b style="left:calc(' + (slow / top * 100).toFixed(1) + '% - 1px)"></b></div></div>'));
-    }
     renderWeek();
   }
-  // Where push time went over the last 7 days: waiting for a build runner, building, waiting for
-  // Deploy (one deploy at a time), deploying. The runner share says whether two runners are enough.
+  // The last 7 days in two cards. Speed: the typical push to live, split into its four stages in seconds
+  // (each stage's share of all push time, applied to the typical push), so the slowest stage is plain to see.
+  // Pushes: how many went live or failed on each day, as a bar per day.
   var PARTS = [
-    ['runner', 'runner', 'var(--faint);opacity:.5', 'Waiting for a free build runner'],
-    ['build', 'build', 'var(--blue)', 'Building'],
-    ['line', 'queue', 'var(--faint);opacity:.25', 'Built, waiting while Deploy installs another app'],
-    ['deploy', 'deploy', 'var(--green)', 'Installing and starting']
+    ['runner', 'Waiting for a build server', 'background:var(--faint);opacity:.55'],
+    ['build', 'Building', 'background:var(--blue)'],
+    ['line', 'Waiting to install', 'background:repeating-linear-gradient(135deg, var(--faint) 0 2px, transparent 2px 4px)'],
+    ['deploy', 'Installing', 'background:var(--green)']
   ];
+  function dayStart(t) { var d = new Date(t * 1000); d.setHours(0, 0, 0, 0); return d.getTime() / 1000; }
   function renderWeek() {
-    var since = now() - 7 * 86400, sum = { runner: 0, build: 0, line: 0, deploy: 0 }, n = 0, failed = 0;
+    var today = dayStart(now()), since = today - 6 * 86400, sum = { runner: 0, build: 0, line: 0, deploy: 0 }, lives = [], failed = 0;
+    var days = [0, 1, 2, 3, 4, 5, 6].map(function (i) { var at = today - (6 - i) * 86400; return { at: at, live: 0, bad: 0 }; });
     (metrics || []).forEach(function (m) {
-      if (m.at < since) { return; }
-      if (m.outcome !== 'live') { failed++; return; }
+      if (!m.at || m.at < since) { return; }
+      var day = days[Math.min(6, Math.floor((dayStart(m.at) - since) / 86400 + 0.5))];
+      if (m.outcome !== 'live') { failed++; day.bad++; return; }
+      day.live++;
+      if (!(m.total_sec > 0)) { return; }
       var q = m.queue_sec || 0, b = m.build_sec || 0, d = m.deploy_sec || 0;
-      n++; sum.runner += q; sum.build += b; sum.deploy += d; sum.line += Math.max(0, (m.total_sec || 0) - q - b - d);
+      lives.push(m.total_sec); sum.runner += q; sum.build += b; sum.deploy += d; sum.line += Math.max(0, m.total_sec - q - b - d);
     });
-    var all = sum.runner + sum.build + sum.line + sum.deploy, week = $('week');
-    week.hidden = n < 3;
-    $('s-speed').hidden = n < 3 && $('stat').hidden;
-    if (n >= 3 && all > 0) {
-      var share = function (k) { return Math.round(sum[k] / all * 100); };
-      morph(week, frag('<div class="card stat" id="week"><div class="figs"><span class="fig num" title="Pushes that went live in the last 7 days">' + I.ok + n + ' live</span>' +
+    var all = sum.runner + sum.build + sum.line + sum.deploy, stat = $('stat'), week = $('week'), live = days.reduce(function (a, d) { return a + d.live; }, 0);
+    stat.hidden = lives.length < 3 || !all;
+    week.hidden = live + failed < 3;
+    if (!stat.hidden) {
+      var typ = median(lives), slow = pct(lives, 0.9);
+      morph(stat, frag('<div class="card stat" id="stat"><div class="big"><span class="head"><b class="num">' + dur(typ) + '</b><span>Typical push to live</span></span>' +
+        '<span class="fig num" title="Nine in ten pushes were live within ' + dur(slow) + '">' + I.timer + 'slow ' + dur(slow) + '</span></div>' +
+        '<div class="split thick" aria-hidden="true">' + PARTS.map(function (p) { return sum[p[0]] > 0 ? '<i style="flex:' + sum[p[0]].toFixed(0) + ';' + p[2] + '"></i>' : ''; }).join('') + '</div>' +
+        '<div class="stages">' + PARTS.map(function (p) {
+          return '<span class="stage"><i class="sw" style="' + p[2] + '"></i><span class="what">' + p[1] + '</span><span class="num">' + dur(sum[p[0]] / all * typ) + '</span></span>';
+        }).join('') + '</div></div>'));
+    }
+    if (!week.hidden) {
+      var most = Math.max.apply(null, days.map(function (d) { return d.live + d.bad; })) || 1;
+      var names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      var said = days.map(function (d, i) {
+        var n = i === 6 ? 'Today' : names[new Date(d.at * 1000).getDay()];
+        return { n: n, t: n + ': ' + d.live + ' live' + (d.bad ? ', ' + d.bad + ' failed' : '') };
+      });
+      morph(week, frag('<div class="card stat" id="week"><div class="big"><span class="head"><b class="num">' + live + '</b><span>Pushes went live</span></span>' +
         (failed ? '<span class="chip red" title="Pushes that failed in the last 7 days">' + failed + ' failed</span>' : '') + '</div>' +
-        '<div class="split thick" aria-hidden="true">' + PARTS.map(function (p) { return sum[p[0]] > 0 ? '<i style="flex:' + sum[p[0]].toFixed(0) + ';background:' + p[2] + '"></i>' : ''; }).join('') + '</div>' +
-        '<div class="figs">' + PARTS.map(function (p) {
-          return '<span class="fig num" title="' + esc(p[3]) + ', ' + dur(sum[p[0]]) + ' in all"><i class="sw" style="background:' + p[2] + '"></i>' + p[1] + ' ' + share(p[0]) + '%</span>';
+        '<div class="days" role="img" aria-label="' + esc(said.map(function (x) { return x.t; }).join('; ')) + '">' + days.map(function (d, i) {
+          var n = d.live + d.bad;
+          return '<span class="day" title="' + esc(said[i].t) + '"><span class="n num">' + (n || '') + '</span>' +
+            '<span class="bar">' + (d.bad ? '<i class="bad" style="height:' + (d.bad / most * 100).toFixed(1) + '%"></i>' : '') +
+            (d.live ? '<i style="height:' + (d.live / most * 100).toFixed(1) + '%"></i>' : '') + '</span>' +
+            '<span class="d' + (i === 6 ? ' now' : '') + '">' + said[i].n + '</span></span>';
         }).join('') + '</div></div>'));
     }
     // Every app's usual push on one scale, slowest first; a tap opens the app with its own pushes.
@@ -824,7 +852,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     var apps = Object.keys(by).map(function (k) { return { name: k, t: typicalOf(by[k]) }; }).filter(function (a) { return a.t; })
       .sort(function (a, b) { return b.t.total - a.t.total; });
     var top = apps.length ? apps[0].t.total : 1;
-    $('byapp').hidden = apps.length < 2;
+    $('byapp').hidden = $('byapp-h').hidden = apps.length < 2;
     keyed($('byapp'), few('byapp', apps.map(function (a) {
       var t = a.t, w = Math.max(4, t.total / top * 100);
       return { key: a.name, html: '<button class="row" type="button" data-goto="' + esc(a.name) + '">' +
@@ -835,6 +863,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
         (t.d ? '<i style="flex:' + t.d + ';background:var(--green)"></i>' : '') + '</span></span></span>' +
         '<span class="fig num" title="Its usual push: waiting ' + dur(t.w) + ', build ' + dur(t.b) + ', deploy ' + dur(t.d) + '">' + I.timer + dur(t.total) + '</span>' + I.chev + '</button>' };
     })));
+    $('s-speed').hidden = $('stat').hidden && $('week').hidden && $('byapp').hidden;
   }
   function loadPipes() {
     return getJSON('/api/pipelines').then(function (p) {
