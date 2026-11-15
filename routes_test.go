@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -267,6 +268,29 @@ func TestTheLocalPortIsForTheVPSOnly(t *testing.T) {
 		if c := call("127.0.0.1:5000", h, "x"); c != http.StatusForbidden {
 			t.Errorf("from the VPS with %s: %d, want 403", h, c)
 		}
+	}
+}
+
+// Health reads every app's release state from the local port, but only when it asks:
+// the plain reply, polled every second, must not probe every app each time.
+func TestTheLocalStateCarriesStatusOnlyWhenAsked(t *testing.T) {
+	get := func(path string) map[string]json.RawMessage {
+		r := httptest.NewRequest("GET", "http://127.0.0.1:8203"+path, nil)
+		r.RemoteAddr = "127.0.0.1:5000"
+		w := httptest.NewRecorder()
+		newLocalMux().ServeHTTP(w, r)
+		var out map[string]json.RawMessage
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+			t.Fatalf("%s: %d %q", path, w.Code, w.Body.String())
+		}
+		return out
+	}
+	if _, ok := get("/state")["status"]; ok {
+		t.Error("the plain /state reply carries the status rows")
+	}
+	st, ok := get("/state?status=1")["status"]
+	if !ok || !strings.HasPrefix(string(st), "[") {
+		t.Errorf("/state?status=1: status = %s, want a list", st)
 	}
 }
 

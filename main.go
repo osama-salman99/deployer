@@ -141,16 +141,22 @@ func newLocalMux() *authz.Mux {
 }
 
 // handleState is what Health shows of deploys: who is in charge, what is deploying
-// now, and every push in flight or failed. No secrets.
+// now, and every push in flight or failed. With ?status=1 it adds each app's release
+// state (what runs, the newest release, a failed one), which costs a probe of every
+// app, so Health asks for it once a minute rather than every second. No secrets.
 func handleState(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
-	json.NewEncoder(w).Encode(map[string]any{
+	out := map[string]any{
 		"version":   version,
 		"in_charge": deployer.InCharge(),
 		"deploying": deployer.DeployingAll(),
 		"pipelines": deployer.Pipelines(),
-	})
+	}
+	if r.URL.Query().Get("status") == "1" {
+		out["status"] = deployer.StatusRows()
+	}
+	json.NewEncoder(w).Encode(out)
 }
 
 func localOnly(h http.HandlerFunc) http.HandlerFunc {

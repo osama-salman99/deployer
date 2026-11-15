@@ -52,28 +52,35 @@ func HandleConfig(w http.ResponseWriter, r *http.Request) {
 // HandleStatus reports, for each service, everything the config page shows:
 // what is deployed, whether it is actually up, and when it last changed.
 func HandleStatus(w http.ResponseWriter, r *http.Request) {
-	type row struct {
-		Name       string `json:"name"`
-		Repo       string `json:"repo"`
-		Tag        string `json:"tag"`
-		Enabled    bool   `json:"enabled"`
-		State      string `json:"state"`            // active / inactive / n/a
-		Healthy    bool   `json:"healthy"`          // HTTP check passed
-		HasHealth  bool   `json:"has_health"`       // is there a URL to check at all
-		DeployedAt string `json:"deployed_at"`      // RFC3339, empty if never
-		Latest     string `json:"latest"`           // newest published release tag
-		UpToDate   bool   `json:"up_to_date"`       // running the newest release
-		LatestErr  string `json:"latest_err"`       // why we cannot tell, if we cannot
-		Deploying  bool   `json:"deploying"`        // being installed right now
-		DeployTag  string `json:"deploy_tag"`       // the version going in
-		Failed     bool   `json:"failed"`           // newest release's initial deploy failed (may still be auto-retrying)
-		FailedTag  string `json:"failed_tag"`       // the tag that failed
-		FailedPerm bool   `json:"failed_permanent"` // auto-retries spent; only a manual Retry will move it
-		FailedTry  int    `json:"failed_attempts"`  // how many full deploy cycles have failed
-	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(StatusRows())
+}
 
+// StatusRow is one service's line in HandleStatus, and in /state?status=1 for Health.
+type StatusRow struct {
+	Name       string `json:"name"`
+	Repo       string `json:"repo"`
+	Tag        string `json:"tag"`
+	Enabled    bool   `json:"enabled"`
+	State      string `json:"state"`            // active / inactive / n/a
+	Healthy    bool   `json:"healthy"`          // HTTP check passed
+	HasHealth  bool   `json:"has_health"`       // is there a URL to check at all
+	DeployedAt string `json:"deployed_at"`      // RFC3339, empty if never
+	Latest     string `json:"latest"`           // newest published release tag
+	UpToDate   bool   `json:"up_to_date"`       // running the newest release
+	LatestErr  string `json:"latest_err"`       // why we cannot tell, if we cannot
+	Deploying  bool   `json:"deploying"`        // being installed right now
+	DeployTag  string `json:"deploy_tag"`       // the version going in
+	Failed     bool   `json:"failed"`           // newest release's initial deploy failed (may still be auto-retrying)
+	FailedTag  string `json:"failed_tag"`       // the tag that failed
+	FailedPerm bool   `json:"failed_permanent"` // auto-retries spent; only a manual Retry will move it
+	FailedTry  int    `json:"failed_attempts"`  // how many full deploy cycles have failed
+}
+
+// StatusRows probes every service: its unit, its health address and its newest release.
+func StatusRows() []StatusRow {
 	services := Get().Services
-	out := make([]row, len(services))
+	out := make([]StatusRow, len(services))
 
 	// One systemctl call for every unit's state, up front — never one fork per
 	// service inside the goroutine fan-out below (see unitStates: the fork-storm
@@ -102,7 +109,7 @@ func HandleStatus(w http.ResponseWriter, r *http.Request) {
 			// `failed_permanent` is the subset where the auto-retries are spent.
 			rec, hasFail := readFailure(s)
 			onLatest := hasFail && rec.Tag == rel.Tag && rec.Tag != tag
-			out[i] = row{
+			out[i] = StatusRow{
 				Name:       s.Name,
 				Repo:       s.Repo,
 				Tag:        tag,
@@ -131,9 +138,7 @@ func HandleStatus(w http.ResponseWriter, r *http.Request) {
 		}(i, s)
 	}
 	wg.Wait()
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(out)
+	return out
 }
 
 // HandleRedeploy forces a service to the latest release, ignoring the recorded tag.
