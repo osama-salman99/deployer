@@ -201,6 +201,14 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
 .badmark { background:color-mix(in srgb, var(--red) 15%, transparent); color:var(--red); }
 .okmark svg, .badmark svg { width:12px; height:12px; fill:none; stroke:currentColor; stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
 .calm { display:flex; align-items:center; gap:10px; padding:14px; color:var(--soft); font-size:15px; }
+/* The verdict at the top while nothing is on its way: everything live, how many apps, when the last push landed. */
+.hero { display:flex; align-items:center; gap:14px; padding:16px; min-height:84px; }
+.hero .mark { width:44px; height:44px; flex:none; border-radius:50%; display:grid; place-items:center; background:var(--panel-2); }
+.hero .mark.ok { background:color-mix(in srgb, var(--green) 15%, transparent); color:var(--green); }
+.hero .mark.warn { background:color-mix(in srgb, var(--amber) 15%, transparent); color:var(--amber); }
+.hero .mark svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:2.6; stroke-linecap:round; stroke-linejoin:round; }
+.hero .main { flex:1; min-width:0; display:flex; flex-direction:column; gap:4px; }
+.hero b { font-size:22px; line-height:26px; font-weight:700; letter-spacing:-.01em; }
 
 /* Sections that wait for the push record fade in when it arrives instead of popping in. */
 #s-speed, #s-recent { animation:fadein .2s ease-out; }
@@ -211,6 +219,8 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
 .byapp .row { min-height:56px; }
 .byapp .main { gap:6px; }
 .byapp .row > .fig { min-width:88px; justify-content:flex-end; }
+/* The time column keeps one width, so "9 min ago" turning into "10 min ago" doesn't shift the row's title. */
+#recent .row > .fig { min-width:88px; justify-content:flex-end; }
 .byapp .scale { height:6px; border-radius:3px; }
 .byapp .scale > .split { height:6px; }
 
@@ -336,6 +346,8 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
    "Nothing on its way" card, so the page doesn't jump when it arrives. */
 .ghost { padding:14px; display:flex; flex-direction:column; gap:12px; }
 .ghost i { display:block; height:var(--h, 14px); width:var(--w, 60%); border-radius:7px; background:var(--panel-2); }
+.hero.ghost { flex-direction:row; gap:14px; padding:16px; }
+.hero.ghost .main { gap:6px; }
 </style>
 </head>
 <body>
@@ -350,10 +362,10 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   <section class="view" id="v-activity" data-path="/">
     <div class="section" id="s-fail" hidden><h2>Needs you</h2><div class="list" id="fail"></div><div class="alerts" id="app-issues" hidden></div></div>
     <div class="section" id="s-now"><h2>Now</h2><div class="list" id="now">
-      <div class="card ghost" aria-hidden="true"><i style="--w:55%;--h:22px"></i></div>
+      <div class="card hero ghost" aria-hidden="true"><span class="mark"></span><span class="main"><i style="--w:45%;--h:24px"></i><i style="--w:70%;--h:16px"></i></span></div>
     </div></div>
-    <div class="section" id="s-speed" hidden><h2>Last 7 days</h2><div class="list"><div class="card stat" id="stat" hidden></div><div class="card stat" id="week" hidden></div><div class="group byapp" id="byapp" hidden></div></div></div>
     <div class="section" id="s-recent" hidden><h2>Recent</h2><div class="list" id="recent-wrap"><div class="group" id="recent"></div></div></div>
+    <div class="section" id="s-speed" hidden><h2>Last 7 days</h2><div class="list"><div class="card stat" id="stat" hidden></div><div class="card stat" id="week" hidden></div><div class="group byapp" id="byapp" hidden></div></div></div>
   </section>
 
   <section class="view" id="v-apps" data-path="/apps" hidden>
@@ -414,6 +426,19 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     return new Date(t * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
   }
   function shortVer(tag) { return tag ? String(tag).split('-')[0] : ''; }
+  // Each app by the name its home-screen icon carries, the same as Health's and the launcher's.
+  var LABELS = { 'vps-health': 'Health', 'orders-app': 'Orders', 'home-app': 'Home', 'media-app': 'Media', 'transport-service': 'Transport',
+    'session-controller': 'Sessions', 'mail': 'Mail', 'deploy': 'Deploy', 'milestones': 'Milestones', 'cart': 'Cart', 'care': 'Care',
+    'home-control': 'Home Control', 'gold': 'Gold', 'osmosis-auth': 'Login', 'osmosis-index': 'Launcher' };
+  function label(name) { return LABELS[name] || name; }
+  // An app's own icon, from its own site; remembered from last time so rows draw with it from the first frame.
+  var iconURL = {};
+  try { iconURL = JSON.parse(localStorage.getItem('icons') || '{}') || {}; } catch (e) {}
+  function iconHTML(name) {
+    var l = esc(label(name).charAt(0).toUpperCase());
+    return iconURL[name] ? '<span class="appicon" data-l="' + l + '"><img src="' + esc(iconURL[name]) + '" alt="" onerror="this.parentNode.textContent=this.parentNode.dataset.l"></span>'
+      : '<span class="appicon">' + l + '</span>';
+  }
   var I = {
     clock: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
     timer: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4M9 2h6"/></svg>',
@@ -427,7 +452,9 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     ok: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
     bad: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>',
     chev: '<svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="M1.5 1.5L6.5 7l-5 5.5"/></svg>',
-    plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>'
+    plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+    grid: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/></svg>',
+    warn: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5M12 16.5v.5"/></svg>'
   };
   var toastTimer;
   function toast(msg) {
@@ -455,19 +482,46 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   // ones only move while no finger has touched the page for 2 s, so a row never slides out from under one.
   var lastTouch = 0;
   ['pointerdown', 'touchstart'].forEach(function (e) { document.addEventListener(e, function () { lastTouch = Date.now(); }, { passive: true, capture: true }); });
+  // After a list's first fill, a row that arrives opens to its height and one that goes closes up, so
+  // what lies below slides instead of jumping (on coming back to the app most of all).
+  var calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  var EASE = 'cubic-bezier(.2,.8,.2,1)';
+  function gapOf(box) { return parseFloat(getComputedStyle(box).rowGap) || 0; }
+  function grow(box, el) {
+    var h = el.offsetHeight;
+    if (calmMotion.matches || !el.animate || !h) { return; }
+    var g = box.children.length > 1 ? gapOf(box) : 0;
+    el.style.overflow = 'hidden';
+    var a = el.animate([{ height: '0px', opacity: 0, marginBottom: -g + 'px' }, { height: h + 'px', opacity: 1, marginBottom: '0px' }], { duration: 260, easing: EASE });
+    a.onfinish = a.oncancel = function () { el.style.overflow = ''; };
+  }
+  function shrink(box, el) {
+    var h = el.offsetHeight;
+    if (calmMotion.matches || !el.animate || !h) { el.remove(); return; }
+    var g = box.children.length > 1 ? gapOf(box) : 0;
+    el.classList.add('leaving'); el.removeAttribute('data-key'); el.style.overflow = 'hidden'; el.style.pointerEvents = 'none';
+    var a = el.animate([{ height: h + 'px', opacity: 1, marginBottom: '0px' }, { height: '0px', opacity: 0, marginBottom: -g + 'px' }], { duration: 220, easing: EASE, fill: 'forwards' });
+    a.onfinish = a.oncancel = function () { el.remove(); };
+  }
   function keyed(box, items) {
-    var have = {}, kids = box.children, i;
-    for (i = 0; i < kids.length; i++) { if (kids[i].dataset.key) { have[kids[i].dataset.key] = kids[i]; } }
+    var have = {}, kids = Array.prototype.slice.call(box.children);
+    var anim = !!box.dataset.filled && !document.hidden;
+    box.dataset.filled = '1';
+    kids.forEach(function (k) { if (k.dataset.key && !k.classList.contains('leaving')) { have[k.dataset.key] = k; } });
     var want = {};
     items.forEach(function (it) { want[it.key] = true; });
-    Array.prototype.slice.call(kids).forEach(function (k) { if (!k.dataset.key || !want[k.dataset.key]) { k.remove(); } });
+    kids.forEach(function (k) {
+      if (k.classList.contains('leaving') || (k.dataset.key && want[k.dataset.key])) { return; }
+      if (anim) { shrink(box, k); } else { k.remove(); }
+    });
     var still = Date.now() - lastTouch > 2000;
+    var live = function () { return Array.prototype.filter.call(box.children, function (c) { return !c.classList.contains('leaving'); }); };
     items.forEach(function (it, idx) {
-      var el = have[it.key], fresh = frag(it.html);
+      var el = have[it.key], fresh = frag(it.html), at = live()[idx] || null;
       fresh.dataset.key = it.key;
       if (el) { morph(el, fresh); el = box.querySelector('[data-key="' + CSS.escape(it.key) + '"]') || el; }
-      else { el = fresh; box.insertBefore(el, box.children[idx] || null); return; }
-      if (still && box.children[idx] !== el) { box.insertBefore(el, box.children[idx] || null); }
+      else { box.insertBefore(fresh, at); if (anim) { grow(box, fresh); } return; }
+      if (still && at !== el) { box.insertBefore(el, at); }
     });
   }
 
@@ -598,7 +652,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     }
     return '<article class="card push' + (failed ? ' failed' : '') + (open ? ' open' : '') + '">' +
       '<button class="row" type="button" data-push="' + esc(pushKey(p)) + '" aria-expanded="' + open + '" style="padding:0;min-height:0;background:none">' +
-      '<span class="main"><span class="head"><span class="name">' + esc(p.name) + '</span><span class="ver">' + esc(p.version || shortVer(p.tag)) + '</span>' + chip + '</span>' +
+      '<span class="main"><span class="head">' + iconHTML(p.name) + '<span class="name">' + esc(label(p.name)) + '</span><span class="ver">' + esc(p.version || shortVer(p.tag)) + '</span>' + chip + '</span>' +
       '<span class="title">' + esc(p.title) + '</span></span></button>' +
       (failed ? '' : '<div class="track" aria-hidden="true"><span class="' + bSeg + '" style="flex:' + g.b.toFixed(0) + '"><i style="width:' + (g.bf * 100).toFixed(1) + '%"></i></span>' +
         '<span class="' + dSeg + '" style="flex:' + g.d.toFixed(0) + '"><i style="width:' + (g.df * 100).toFixed(1) + '%"></i></span></div>') +
@@ -622,9 +676,9 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     var link = r.url ? r.url : r.repo && r.sha ? 'https://github.com/' + r.repo + '/commit/' + r.sha : '';
     return '<div class="' + (open ? 'open' : '') + '">' +
       '<button class="row" type="button" data-push="' + esc(key) + '" aria-expanded="' + open + '">' +
-      (ok ? '<span class="okmark" title="Went live">' + I.ok + '</span>' : '<span class="badmark" title="' + esc(STAGE[r.outcome] ? STAGE[r.outcome][0] : 'Failed') + '">' + I.bad + '</span>') +
+      (!inApp ? iconHTML(r.name) : ok ? '<span class="okmark" title="Went live">' + I.ok + '</span>' : '<span class="badmark" title="' + esc(STAGE[r.outcome] ? STAGE[r.outcome][0] : 'Failed') + '">' + I.bad + '</span>') +
       '<span class="main"><span class="t1">' + (inApp ? (r.version ? '<span class="name num">' + esc(r.version) + '</span>' : '') :
-        '<span class="name">' + esc(r.name) + '</span><span class="ver">' + esc(r.version) + '</span>') +
+        '<span class="name">' + esc(label(r.name)) + '</span><span class="ver">' + esc(r.version) + '</span>') +
         (ok ? '' : '<span class="chip red">' + esc(STAGE[r.outcome] ? STAGE[r.outcome][0] : 'Failed') + '</span>') + '</span>' +
       '<span class="sub">' + esc(r.title) + '</span></span>' +
       '<span class="fig num">' + esc(ago(r.at)) + '</span>' + I.chev + '</button>' +
@@ -633,8 +687,19 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       (link ? '<div class="links"><a href="' + esc(link) + '" target="_blank" rel="noopener">' + I.ext + (r.url ? (ok ? 'Build on GitHub' : 'Build log') : 'Commit on GitHub') + '</a></div>' : '') +
       '</div></div>';
   }
+  // Nothing on its way: say whether every app is live, how many there are, and when the last push landed.
+  function heroHTML(rows) {
+    var on = (status || []).filter(function (s) { return s.enabled; });
+    var bad = on.filter(function (s) { return appState(s).level >= 2; }).length;
+    var last = rows.filter(function (r) { return r.outcome === 'live'; })[0];
+    var head = !status ? 'Nothing on its way' : !bad ? 'All live' : (on.length - bad) + ' of ' + on.length + ' live';
+    return '<div class="card hero"><span class="mark ' + (bad ? 'warn">' + I.warn : 'ok">' + I.ok) + '</span><span class="main"><b>' + esc(head) + '</b>' +
+      '<span class="figs">' + (status ? '<span class="fig num" title="Apps Deploy installs">' + I.grid + on.length + ' apps</span>' : '') +
+      (last ? '<span class="fig num" title="' + esc(label(last.name) + ' ' + last.version) + '">' + I.clock + 'last push ' + esc(ago(last.at)) + '</span>' : '') + '</span></span></div>';
+  }
   function renderActivity() {
-    if (!pipes) { return; }
+    // Waits for the apps' state too (or its failure), so the verdict at the top never changes its words a moment later.
+    if (!pipes || (!status && !statusTried)) { return; }
     var fail = pipes.filter(function (p) { return /failed$/.test(p.stage); }).sort(function (a, b) { return b.started - a.started; });
     var flying = pipes.filter(function (p) { return !/failed$/.test(p.stage) && p.stage !== 'live'; }).sort(function (a, b) { return a.started - b.started; });
     var done = pipes.filter(function (p) { return p.stage === 'live'; });
@@ -645,18 +710,13 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     }).sort(function (a, b) { return appState(b).level - appState(a).level || a.name.localeCompare(b.name); }).map(function (s) {
       var st = appState(s), red = st.down || (st.failed && s.failed_permanent);
       var what = st.down ? 'down' : st.failed ? (s.failed_permanent ? 'failed' : 'retrying') : st.behind ? shortVer(s.latest) + ' waiting' : 'cannot see releases';
-      return { key: s.name, html: '<button class="chip ' + (red ? 'red' : 'amber') + '" type="button" data-goto="' + esc(s.name) + '">' + esc(s.name) + ' ' + esc(what) + '</button>' };
+      return { key: s.name, html: '<button class="chip ' + (red ? 'red' : 'amber') + '" type="button" data-goto="' + esc(s.name) + '">' + esc(label(s.name)) + ' ' + esc(what) + '</button>' };
     });
     $('s-fail').hidden = !fail.length && !issues.length;
     keyed($('fail'), fail.map(function (p) { return { key: pushKey(p), html: pushCard(p) }; }));
     $('app-issues').hidden = !issues.length;
     keyed($('app-issues'), issues);
     var n = fail.length + issues.length, count = $('fail-count'); count.hidden = !n; count.textContent = n || '';
-    if (flying.length) {
-      keyed($('now'), flying.map(function (p) { return { key: pushKey(p), html: pushCard(p) }; }));
-    } else {
-      keyed($('now'), [{ key: 'calm', html: '<div class="card calm"><span class="okmark">' + I.ok + '</span>Nothing on its way</div>' }]);
-    }
     // Recent: the pushes that just went live, then the record of earlier ones, newest first.
     var seen = {}, rows = [];
     done.forEach(function (p) {
@@ -673,6 +733,11 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     });
     rows.sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
     rows = rows.slice(0, 25);
+    if (flying.length) {
+      keyed($('now'), flying.map(function (p) { return { key: pushKey(p), html: pushCard(p) }; }));
+    } else {
+      keyed($('now'), [{ key: 'calm', html: heroHTML(rows) }]);
+    }
     $('s-recent').hidden = !rows.length;
     keyed($('recent'), few('recent', rows.map(function (r) { return { key: r.key, html: recentRow(r) }; })));
     var weekAgo = now() - 7 * 86400;
@@ -725,7 +790,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     keyed($('byapp'), few('byapp', apps.map(function (a) {
       var t = a.t, w = Math.max(4, t.total / top * 100);
       return { key: a.name, html: '<button class="row" type="button" data-goto="' + esc(a.name) + '">' +
-        '<span class="main"><span class="name">' + esc(a.name) + '</span>' +
+        '<span class="main"><span class="name">' + esc(label(a.name)) + '</span>' +
         '<span class="scale" aria-hidden="true"><span class="split" style="width:' + w.toFixed(1) + '%;display:flex">' +
         (t.w ? '<i style="flex:' + t.w + ';background:var(--faint);opacity:.5"></i>' : '') +
         (t.b ? '<i style="flex:' + t.b + ';background:var(--blue)"></i>' : '') +
@@ -747,7 +812,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   }
 
   // ---------- Apps ----------
-  var status = null, openApp = {}, flashApp = '', flashUntil = 0, decomResult = {}, iconURL = {}, appPushes = {};
+  var status = null, openApp = {}, flashApp = '', flashUntil = 0, decomResult = {}, appPushes = {};
   function metricRow(m, prefix) {
     return { key: prefix + m.service + '@' + m.sha + '@' + m.run, name: m.service, version: shortVer(m.tag), title: m.title, at: m.at, outcome: m.outcome,
       total: m.total_sec, queue: m.queue_sec, build: m.build_sec, deploy: m.deploy_sec, repo: m.repo, sha: m.sha,
@@ -824,8 +889,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   }
   function appCard(s) {
     var st = appState(s), open = !!openApp[s.name], flash = flashApp === s.name && Date.now() < flashUntil;
-    var icon = iconURL[s.name] ? '<span class="appicon"><img src="' + esc(iconURL[s.name]) + '" alt="" onerror="this.parentNode.textContent=this.parentNode.dataset.l" ></span>' : '<span class="appicon">' + esc(s.name.charAt(0).toUpperCase()) + '</span>';
-    icon = icon.replace('<span class="appicon">', '<span class="appicon" data-l="' + esc(s.name.charAt(0).toUpperCase()) + '">');
+    var icon = iconHTML(s.name);
     var retry = st.failed ? '<div class="actions" style="padding:0 14px 12px"><button class="btn primary" type="button" data-retry="' + esc(s.name) + '"' + (mode.active ? '' : ' disabled') + '>' + I.retry + 'Retry ' + esc(shortVer(s.failed_tag)) + '</button>' + lockedWhy() + '</div>' : '';
     var res = decomResult[s.name];
     var more = '<div class="more"' + (open ? '' : ' hidden') + '><div class="kv"><div class="figs">' +
@@ -844,7 +908,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       '</div>';
     return '<article class="card app' + (open ? ' open' : '') + (flash ? ' flash' : '') + '" id="app-' + esc(s.name) + '">' +
       '<button class="row" type="button" data-app="' + esc(s.name) + '" aria-expanded="' + open + '">' + icon +
-      '<span class="main"><span class="t1"><span class="name">' + esc(s.name) + '</span></span>' +
+      '<span class="main"><span class="t1"><span class="name">' + esc(label(s.name)) + '</span></span>' +
       '<span class="sub ver">' + esc(shortVer(s.tag) || '–') + '</span></span>' + st.chip + I.chev + '</button>' + retry + more + '</article>';
   }
   function renderApps() {
@@ -855,7 +919,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     var alerts = list.filter(function (s) { return appState(s).level >= 2; }).map(function (s) {
       var st = appState(s), c = st.down || (st.failed && s.failed_permanent) ? 'red' : 'amber';
       var what = st.down ? 'down' : st.failed ? (s.failed_permanent ? 'failed' : 'retrying') : 'behind';
-      return { key: s.name, html: '<button class="chip ' + c + '" type="button" data-jump="' + esc(s.name) + '">' + esc(s.name) + ' ' + what + '</button>' };
+      return { key: s.name, html: '<button class="chip ' + c + '" type="button" data-jump="' + esc(s.name) + '">' + esc(label(s.name)) + ' ' + what + '</button>' };
     });
     keyed($('app-alerts'), alerts);
     if (focusApp && list.some(function (s) { return s.name === focusApp; })) {
@@ -871,8 +935,10 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     if (el) { el.scrollIntoView({ block: el.offsetHeight > innerHeight * 0.6 ? 'start' : 'center', behavior: 'smooth' }); }
     setTimeout(renderApps, 2400);
   }
+  var statusTried = false;
   function loadStatus() {
-    return getJSON('/api/status').then(function (s) { status = Array.isArray(s) ? s : []; renderApps(); if (tab === 'activity') { renderActivity(); } }).catch(function () {});
+    return getJSON('/api/status').then(function (s) { status = Array.isArray(s) ? s : []; renderApps(); if (tab === 'activity') { renderActivity(); } })
+      .catch(function () {}).then(function () { if (!statusTried) { statusTried = true; if (tab === 'activity') { renderActivity(); } } });
   }
 
   // ---------- Settings ----------
@@ -897,7 +963,9 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       return r.json().then(function (c) {
         c.services = c.services || [];
         saved = c; draft = clone(c); cfgErr = '';
+        iconURL = {};
         c.services.forEach(function (s) { if (s.public_url) { iconURL[s.name] = s.public_url.replace(/\/+$/, '') + '/favicon.svg'; } });
+        try { localStorage.setItem('icons', JSON.stringify(iconURL)); } catch (e) {}
         warmIcons();
         renderSettings(); renderApps();
       });
@@ -1042,9 +1110,9 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       if (rt.disabled || !mode.active) { return; }
       var name = rt.dataset.retry; rt.disabled = true;
       api('/api/redeploy/' + encodeURIComponent(name), { method: 'POST' }).then(function (r) {
-        if (r.status === 202) { toast(rt.dataset.install ? 'Installing ' + name + ' ' + rt.dataset.install : 'Deploying ' + name + ' again'); setTimeout(refresh, 800); return; }
+        if (r.status === 202) { toast(rt.dataset.install ? 'Installing ' + label(name) + ' ' + rt.dataset.install : 'Deploying ' + label(name) + ' again'); setTimeout(refresh, 800); return; }
         if (r.status === 409) { toast('Health is deploying right now'); return; }
-        toast('Could not retry ' + name);
+        toast('Could not retry ' + label(name));
       }).catch(function () { toast('Could not reach Deploy'); }).then(function () { rt.disabled = false; });
       return;
     }
@@ -1068,9 +1136,9 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     var el = document.createElement('div'); el.className = 'sheet'; el.id = 'sheet';
     el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'sheet-title');
     el.innerHTML = '<div class="grab" aria-hidden="true"></div><div class="form" style="padding-top:8px;text-align:center;align-items:center">' +
-      '<h3 id="sheet-title" style="font-size:20px">Redeploy ' + esc(name) + ' ' + esc(ver) + '?</h3>' +
+      '<h3 id="sheet-title" style="font-size:20px">Redeploy ' + esc(label(name)) + ' ' + esc(ver) + '?</h3>' +
       '<p style="color:var(--soft);font-size:15px;max-width:34ch">Installs the same release again and restarts it.</p>' +
-      '<button class="btn primary" type="button" data-yes style="width:100%">' + I.retry + 'Redeploy ' + esc(name) + '</button>' +
+      '<button class="btn primary" type="button" data-yes style="width:100%">' + I.retry + 'Redeploy ' + esc(label(name)) + '</button>' +
       '<button class="btn plain" type="button" data-no style="width:100%">Keep it running</button></div>';
     document.body.appendChild(scrim); document.body.appendChild(el);
     requestAnimationFrame(function () { scrim.classList.add('on'); el.classList.add('on'); });
@@ -1080,9 +1148,9 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       var y = e.target.closest('[data-yes]'); if (!y) { return; }
       y.disabled = true;
       api('/api/redeploy/' + encodeURIComponent(name), { method: 'POST' }).then(function (r) {
-        if (r.status === 202) { toast('Deploying ' + name + ' again'); setTimeout(refresh, 800); return; }
+        if (r.status === 202) { toast('Deploying ' + label(name) + ' again'); setTimeout(refresh, 800); return; }
         if (r.status === 409) { toast('Health is deploying right now'); return; }
-        toast('Could not redeploy ' + name);
+        toast('Could not redeploy ' + label(name));
       }).catch(function () { toast('Could not reach Deploy'); }).then(closeSheet);
     });
   }
@@ -1091,9 +1159,9 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     var el = document.createElement('div'); el.className = 'sheet'; el.id = 'sheet';
     el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'sheet-title');
     el.innerHTML = '<div class="grab" aria-hidden="true"></div><div class="form" style="padding-top:8px;text-align:center;align-items:center">' +
-      '<h3 id="sheet-title" style="font-size:20px">Decommission ' + esc(name) + '?</h3>' +
+      '<h3 id="sheet-title" style="font-size:20px">Decommission ' + esc(label(name)) + '?</h3>' +
       '<p style="color:var(--soft);font-size:15px;max-width:34ch">Stops it, deletes the build Deploy installed, and switches its deploys off.</p>' +
-      '<button class="btn danger solid" type="button" data-yes style="width:100%">Decommission ' + esc(name) + '</button>' +
+      '<button class="btn danger solid" type="button" data-yes style="width:100%">Decommission ' + esc(label(name)) + '</button>' +
       '<button class="btn plain" type="button" data-no style="width:100%">Keep it</button></div>';
     document.body.appendChild(scrim); document.body.appendChild(el);
     requestAnimationFrame(function () { scrim.classList.add('on'); el.classList.add('on'); });
@@ -1104,7 +1172,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       y.disabled = true; y.textContent = 'Decommissioning…';
       api('/api/decommission/' + encodeURIComponent(name), { method: 'POST' }).then(function (r) {
         if (r.status === 409) { toast('Health deploys for now'); return; }
-        return r.json().then(function (j) { decomResult[name] = j; toast(j.error ? 'Stopped part-way' : name + ' decommissioned'); });
+        return r.json().then(function (j) { decomResult[name] = j; toast(j.error ? 'Stopped part-way' : label(name) + ' decommissioned'); });
       }).catch(function () { toast('Could not reach Deploy'); }).then(function () { closeSheet(); openApp[name] = true; loadStatus(); });
     });
   }
@@ -1114,7 +1182,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   function every(ms, f) { timers.push(setInterval(function () { if (!document.hidden) { f(); } }, ms)); }
   function refresh() {
     if (document.hidden) { return; }
-    if (tab === 'activity') { loadPipes(); if (!metrics) { loadMetrics(); } }
+    if (tab === 'activity') { loadPipes(); if (!metrics) { loadMetrics(); } if (!status) { loadStatus(); } }
     if (tab === 'apps') { loadStatus(); if (!saved) { loadConfig(); } if (!metrics) { loadMetrics(); } refreshOpenApps(); }
     if (tab === 'settings') { loadConfig(); }
   }
@@ -1126,6 +1194,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   every(30000, function () { loadMode(); if (tab === 'activity') { loadMetrics(); loadStatus(); } if (tab === 'apps') { refreshOpenApps(); } });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { loadMode(); refresh(); } });
   loadMode();
+  if (!saved) { loadConfig(); }
   route();
   // The other tabs' data, fetched once the first one is up, so switching to Apps never opens on an empty page.
   // The settings bring the apps' addresses, so their icons are fetched and decoded before the Apps tab opens.
