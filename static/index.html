@@ -152,7 +152,8 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
 .track > span.done > i { background:var(--green); width:100%; }
 .track > span.bad > i { background:var(--red); width:100%; }
 @media (prefers-reduced-motion: reduce) { .track > span > i { transition:none; } }
-.push .figs { justify-content:space-between; }
+.push .figs { justify-content:space-between; flex-wrap:nowrap; min-height:24px; }
+.push .figs .step { display:block; flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; text-align:center; }
 .push.failed { box-shadow:inset 3px 0 0 var(--red), var(--shadow); }
 .actions { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
 .why { display:inline-flex; align-items:center; gap:6px; color:var(--faint); font-size:13px; }
@@ -655,10 +656,10 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       figs = '<span class="fig num">' + I.clock + esc(ago(p.built_at || p.started)) + '</span>';
     } else {
       var slow = g.total > 1.6 * (g.b + g.d) + 30;
-      figs = '<span class="fig num" title="Since the push">' + I.timer + dur(g.total) + '</span>' +
+      var step = p.stage === 'building' && p.step ? '<span class="fig step" title="' + esc(p.step) + '">' + esc(p.step) + '</span>' : '';
+      figs = '<span class="fig num" title="Since the push">' + I.timer + dur(g.total) + '</span>' + step +
         (slow ? '<span class="chip amber">Slower than usual</span>' : '<span class="fig num" title="Left, going by its usual times">' + (g.left > 2 ? '~' + dur(g.left) + ' left' : 'any moment') + '</span>');
     }
-    var step = p.stage === 'building' && p.step ? '<span class="fig">' + esc(p.step) + '</span>' : '';
     var actions = '';
     if (failed) {
       actions = '<div class="actions">' +
@@ -672,7 +673,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       '<span class="title">' + esc(p.title) + '</span></span></button>' +
       (failed ? '' : '<div class="track" aria-hidden="true"><span class="' + bSeg + '" style="flex:' + g.b.toFixed(0) + '"><i style="width:' + (g.bf * 100).toFixed(1) + '%"></i></span>' +
         '<span class="' + dSeg + '" style="flex:' + g.d.toFixed(0) + '"><i style="width:' + (g.df * 100).toFixed(1) + '%"></i></span></div>') +
-      '<div class="figs">' + figs + step + '</div>' + actions +
+      '<div class="figs">' + figs + '</div>' + actions +
       '<div class="more" style="padding:0"' + (open ? '' : ' hidden') + '>' + bodyHTML(p) +
       '<div class="figs">' + (p.by ? '<span class="fig">' + I.person + esc(p.by) + '</span>' : '') + '<span class="fig">' + esc(p.sha) + '</span></div>' +
       (!failed && p.url ? '<div class="links"><a href="' + esc(p.url) + '" target="_blank" rel="noopener">' + I.ext + 'Build on GitHub</a></div>' : '') + '</div>' +
