@@ -1,10 +1,10 @@
 <!--
-  Deploy's logo (an arrow rising out of a tray), flat in its own colour with no tile behind it: the browser-tab version.
+  Deploy's logo (a rocket lifting off), flat in its own colour with no tile behind it: the browser-tab version.
   It takes the app's deeper colour on a light tab bar and its bright one on a dark tab bar. The home-screen
   icons are the same logo drawn as lit glass on a dark tile.
 -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
   <style>.i{color:#9050E0}@media (prefers-color-scheme:dark){.i{color:#CFA6FF}}</style>
   <defs></defs>
-  <g transform="translate(32 32) scale(1) translate(-32 -32)"><g class="i" transform="translate(32 32) scale(1) translate(-50 -50)" fill="currentColor"><g transform="translate(18 18)"><path d="M32 4L56 28H40V44H24V28H8Z"/><path d="M4 36H12V52H52V36H60V60H4Z"/></g></g></g>
+  <g transform="translate(32 32) scale(1) translate(-32 -32)"><g class="i" transform="translate(32 32) scale(1) translate(-50 -50)" fill="currentColor"><g transform="translate(18 18)"><path fill-rule="evenodd" d="M32 4C40 10 44 20 44 32V44H20V32C20 20 24 10 32 4Z M32 19a5 5 0 1 0 0 10a5 5 0 1 0 0-10Z"/><path d="M20 28L8 40V52L20 44Z"/><path d="M44 28L56 40V52L44 44Z"/><path d="M24 48H40L32 60Z"/></g></g></g>
 </svg>
