@@ -24,7 +24,7 @@ import (
 var staticFS embed.FS
 
 // Build version, set at link time via -ldflags "-X main.version=v<run>". Served
-// uncached at /version.
+// uncached at /version and baked into every page's bottom-left badge.
 var version = "dev"
 
 const (
@@ -201,18 +201,21 @@ func sendToHealth(title, message, link string) bool {
 
 // ---------- pages ----------
 
-// fitScript goes before </body> of every page: the fleet's script that stops a list
-// scrolling while it fits on the screen.
-const fitScript = `<script src="https://example.test/osmosis-fit.js" defer></script>`
+// versionBadge goes before </body> of every page: the fleet's version chip, which goes
+// red on a stale tab, and the script that stops a list scrolling while it fits.
+func versionBadge() []byte {
+	const tmpl = `<div id="osmosis-ver">%s</div><script src="https://example.test/osmosis-badge.js"></script><script src="https://example.test/osmosis-fit.js" defer></script>`
+	return []byte(fmt.Sprintf(tmpl, version))
+}
 
-func withFit(data []byte) []byte {
+func withBadge(data []byte) []byte {
 	i := bytes.LastIndex(data, []byte("</body>"))
 	if i < 0 {
 		return data
 	}
 	out := make([]byte, 0, len(data)+220)
 	out = append(out, data[:i]...)
-	out = append(out, fitScript...)
+	out = append(out, versionBadge()...)
 	return append(out, data[i:]...)
 }
 
@@ -235,7 +238,7 @@ func serveHTML(w http.ResponseWriter, path string, status int) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.WriteHeader(status)
-	w.Write(withFit(data))
+	w.Write(withBadge(data))
 }
 
 // serveNoAccess is the page for someone signed in who holds neither of Deploy's
@@ -250,7 +253,7 @@ func serveNoAccess(w http.ResponseWriter, r *http.Request, signOutURL string) {
 	data = bytes.Replace(data, []byte("{{SIGN_OUT}}"), []byte(html.EscapeString(signOutURL)), 1)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusForbidden)
-	w.Write(withFit(data))
+	w.Write(withBadge(data))
 }
 
 func serveStatic(path, contentType string) http.HandlerFunc {
