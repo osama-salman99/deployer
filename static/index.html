@@ -173,7 +173,7 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
 
 /* A row's opened view: the commit message, links, and the app's own actions. */
 .more { padding:2px 14px 14px; display:flex; flex-direction:column; gap:12px; }
-.more[hidden] { display:none; }
+.more[hidden]:not(.closing) { display:none; }
 .more .body { font-size:15px; color:var(--soft); display:flex; flex-direction:column; gap:8px; overflow-wrap:anywhere; }
 .links { display:flex; flex-wrap:wrap; gap:8px; }
 .links a { display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:0 14px; border-radius:999px; background:var(--panel-2);
@@ -481,9 +481,10 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) { a.replaceWith(b); return; }
     if (a.nodeType === 3 || a.nodeType === 8) { if (a.nodeValue !== b.nodeValue) { a.nodeValue = b.nodeValue; } return; }
     if (a.nodeType !== 1) { return; }
-    var i;
+    var i, closing = a.classList.contains('closing');
     for (i = a.attributes.length - 1; i >= 0; i--) { var n = a.attributes[i].name; if (!b.hasAttribute(n)) { a.removeAttribute(n); } }
     for (i = 0; i < b.attributes.length; i++) { var at = b.attributes[i]; if (a.getAttribute(at.name) !== at.value) { a.setAttribute(at.name, at.value); } }
+    if (closing) { a.classList.add('closing'); a.style.overflow = 'hidden'; }   // a slide shut in progress finishes
     if (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') { return; }   // what someone typed stays theirs
     var ac = Array.prototype.slice.call(a.childNodes), bc = Array.prototype.slice.call(b.childNodes);
     for (i = 0; i < bc.length; i++) { if (i < ac.length) { morph(ac[i], bc[i]); } else { a.appendChild(bc[i]); } }
@@ -701,6 +702,27 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       (r.by ? '<div class="figs"><span class="fig">' + I.person + esc(r.by) + '</span></div>' : '') +
       (link ? '<div class="links"><a href="' + esc(link) + '" target="_blank" rel="noopener">' + I.ext + (r.url ? (ok ? 'Build on GitHub' : 'Build log') : 'Commit on GitHub') + '</a></div>' : '') +
       '</div></div>';
+  }
+  // Opening a push's details slides them open, and closing slides them shut, so the rows below glide.
+  function moreOf(k) { var b = document.querySelector('[data-push="' + CSS.escape(k) + '"]'); return b && b.parentElement.querySelector(':scope > .more'); }
+  function togglePush(k) {
+    openPush[k] = !openPush[k];
+    var before = moreOf(k), h0 = before && !before.hidden ? before.offsetHeight : 0;
+    if (tab === 'apps') { renderApps(); } else { renderActivity(); }
+    var el = moreOf(k);
+    if (!el || calmMotion.matches || !el.animate) { return; }
+    var cs, pad, a;
+    if (openPush[k]) {
+      cs = getComputedStyle(el); pad = [cs.paddingTop, cs.paddingBottom];
+      el.style.overflow = 'hidden';
+      a = el.animate([{ height: '0px', paddingTop: '0px', paddingBottom: '0px', opacity: 0 }, { height: el.offsetHeight + 'px', paddingTop: pad[0], paddingBottom: pad[1], opacity: 1 }], { duration: 240, easing: EASE });
+      a.onfinish = a.oncancel = function () { el.style.overflow = ''; };
+    } else if (h0) {
+      el.classList.add('closing'); cs = getComputedStyle(el); pad = [cs.paddingTop, cs.paddingBottom];
+      el.style.overflow = 'hidden';
+      a = el.animate([{ height: h0 + 'px', paddingTop: pad[0], paddingBottom: pad[1], opacity: 1 }, { height: '0px', paddingTop: '0px', paddingBottom: '0px', opacity: 0 }], { duration: 200, easing: EASE, fill: 'forwards' });
+      a.onfinish = a.oncancel = function () { el.style.overflow = ''; el.classList.remove('closing'); a.onfinish = a.oncancel = null; a.cancel(); };
+    }
   }
   // Nothing on its way: say whether every app is live, how many there are, and when the last push landed.
   function heroHTML(rows) {
@@ -1227,7 +1249,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     var mo = t.closest('[data-more]');
     if (mo) { showAll[mo.dataset.more] = !showAll[mo.dataset.more]; renderActivity(); return; }
     var pr = t.closest('[data-push]');
-    if (pr && !t.closest('a')) { var k = pr.dataset.push; openPush[k] = !openPush[k]; if (tab === 'apps') { renderApps(); } else { renderActivity(); } return; }
+    if (pr && !t.closest('a')) { togglePush(pr.dataset.push); return; }
     var ap = t.closest('[data-app]');
     if (ap) { openAppSheet(ap.dataset.app); }
   });
