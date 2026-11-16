@@ -351,6 +351,18 @@ button.hero:active { background:var(--panel-2); transition-duration:60ms; }
 .svc .row { min-height:60px; }
 .addrow { color:var(--tint); font-weight:600; }
 .more-row { justify-content:center; min-height:48px; font-size:15px; }
+/* A long opened list: the way to close it rides above the tab bar, so it is never a scroll away. */
+#recent, #byapp { overflow:clip; }
+.fewer-row { position:sticky; z-index:5; bottom:calc(max(12px, calc(env(safe-area-inset-bottom) - 12px)) + 70px);
+  display:flex; justify-content:center; padding:8px 0 10px; pointer-events:none; }
+.group > .fewer-row { border-top:0; }
+.fewer { pointer-events:auto; position:relative; display:inline-flex; align-items:center; gap:6px; height:40px; padding:0 18px 0 14px;
+  border-radius:20px; border:1px solid var(--glass-line); background:var(--glass); color:var(--tint); font:inherit; font-size:15px; font-weight:600;
+  -webkit-backdrop-filter:blur(20px) saturate(170%); backdrop-filter:blur(20px) saturate(170%); box-shadow:0 8px 24px -10px rgba(0,0,0,.35); cursor:pointer; }
+.fewer::before { content:''; position:absolute; inset:-4px -2px; }
+.fewer svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; }
+@media (hover: hover) and (pointer: fine) { .fewer:hover { background:var(--panel-2); } }
+.fewer:active { background:var(--panel-2); transition-duration:60ms; }
 .addrow svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; }
 .savebar { position:fixed; left:0; right:0; margin:0 auto; width:min(calc(100% - 32px), 420px); z-index:30;
   bottom:calc(env(safe-area-inset-bottom) + 92px); padding:10px; border-radius:22px; display:flex; align-items:center; gap:10px;
@@ -527,6 +539,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     ok: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
     bad: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>',
     chev: '<svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="M1.5 1.5L6.5 7l-5 5.5"/></svg>',
+    up: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>',
     plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
     warn: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5M12 16.5v.5"/></svg>'
   };
@@ -682,7 +695,11 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   var pipes = null, metrics = null, openPush = {};
   // Long lists show their first few rows; a last row opens the rest.
   var showAll = { recent: false, byapp: false }, FEW = { recent: 3, byapp: 5 };
-  function moreRow(list, n) { return { key: 'more', html: '<button class="row addrow more-row" type="button" data-more="' + list + '">' + (showAll[list] ? 'Show fewer' : 'Show ' + n + ' more') + '</button>' }; }
+  function moreRow(list, n) {
+    // Opened, the list ends in a "Show fewer" pill that stays just above the tab bar while the list is on screen.
+    if (showAll[list]) { return { key: 'fewer', html: '<div class="fewer-row"><button class="fewer" type="button" data-more="' + list + '">' + I.up + 'Show fewer</button></div>' }; }
+    return { key: 'more', html: '<button class="row addrow more-row" type="button" data-more="' + list + '">Show ' + n + ' more</button>' };
+  }
   function few(list, items) {
     if (items.length <= FEW[list] + 1) { return items; }
     return (showAll[list] ? items : items.slice(0, FEW[list])).concat([moreRow(list, items.length - FEW[list])]);
@@ -1342,7 +1359,16 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     var go = t.closest('[data-goto]');
     if (go) { address('/apps?app=' + encodeURIComponent(go.dataset.goto)); window.scrollTo(0, 0); route(); return; }
     var mo = t.closest('[data-more]');
-    if (mo) { showAll[mo.dataset.more] = !showAll[mo.dataset.more]; renderActivity(); return; }
+    if (mo) {
+      var closing = showAll[mo.dataset.more], sec = mo.closest('.section');
+      showAll[mo.dataset.more] = !closing; renderActivity();
+      // Closing a long list: bring its heading back into view instead of leaving you far below it.
+      if (closing && sec) {
+        var top = (mo.dataset.more === 'byapp' ? $('byapp-h') : sec).getBoundingClientRect().top;
+        if (top < 0) { window.scrollTo(0, window.scrollY + top - 12); }
+      }
+      return;
+    }
     var pr = t.closest('[data-push]');
     if (pr && !t.closest('a')) { togglePush(pr.dataset.push); return; }
     var ap = t.closest('[data-app]');
