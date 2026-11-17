@@ -37,6 +37,11 @@ func HandleConfig(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "invalid JSON: "+err.Error(), http.StatusBadRequest)
 			return
 		}
+		prev := Stored()
+		if err := checkCopies(&prev, &c); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 		if err := Put(c); err != nil {
 			http.Error(w, "save failed: "+err.Error(), http.StatusInternalServerError)
 			return
@@ -62,20 +67,22 @@ type StatusRow struct {
 	Repo       string `json:"repo"`
 	Tag        string `json:"tag"`
 	Enabled    bool   `json:"enabled"`
-	State      string `json:"state"`            // active / inactive / n/a
-	Healthy    bool   `json:"healthy"`          // HTTP check passed
-	HasHealth  bool   `json:"has_health"`       // is there a URL to check at all
-	DeployedAt string `json:"deployed_at"`      // RFC3339, empty if never
-	Latest     string `json:"latest"`           // newest published release tag
-	UpToDate   bool   `json:"up_to_date"`       // running the newest release
-	LatestErr  string `json:"latest_err"`       // why we cannot tell, if we cannot
-	Deploying  bool   `json:"deploying"`        // being installed right now
-	DeployTag  string `json:"deploy_tag"`       // the version going in
-	Failed     bool   `json:"failed"`           // newest release's initial deploy failed (may still be auto-retrying)
-	FailedTag  string `json:"failed_tag"`       // the tag that failed
-	FailedPerm bool   `json:"failed_permanent"` // auto-retries spent; only a manual Retry will move it
-	FailedTry  int    `json:"failed_attempts"`  // how many full deploy cycles have failed
-	Held       string `json:"held"`             // rolled back by hand to this tag; new releases wait
+	State      string `json:"state"`                // active / inactive / n/a
+	Healthy    bool   `json:"healthy"`              // HTTP check passed
+	HasHealth  bool   `json:"has_health"`           // is there a URL to check at all
+	DeployedAt string `json:"deployed_at"`          // RFC3339, empty if never
+	Latest     string `json:"latest"`               // newest published release tag
+	UpToDate   bool   `json:"up_to_date"`           // running the newest release
+	LatestErr  string `json:"latest_err"`           // why we cannot tell, if we cannot
+	Deploying  bool   `json:"deploying"`            // being installed right now
+	DeployTag  string `json:"deploy_tag"`           // the version going in
+	Failed     bool   `json:"failed"`               // newest release's initial deploy failed (may still be auto-retrying)
+	FailedTag  string `json:"failed_tag"`           // the tag that failed
+	FailedPerm bool   `json:"failed_permanent"`     // auto-retries spent; only a manual Retry will move it
+	FailedTry  int    `json:"failed_attempts"`      // how many full deploy cycles have failed
+	Held       string `json:"held"`                 // rolled back by hand to this tag; new releases wait
+	Copies     string `json:"copies"`               // zero-downtime deploys: always / ready / "" (can't)
+	CopiesWhy  string `json:"copies_why,omitempty"` // why it can't, when it can't
 }
 
 // StatusRows probes every service: its unit, its health address and its newest release.
@@ -126,6 +133,9 @@ func StatusRows() []StatusRow {
 				FailedPerm: onLatest && rec.permanent(),
 				FailedTry:  rec.Attempts,
 				Held:       heldTag(s),
+			}
+			if st, ok := storedService(s.Name); ok {
+				out[i].Copies, out[i].CopiesWhy = Copies(st)
 			}
 			if s.HealthURL != "" {
 				out[i].Healthy = httpOK(s.HealthURL)

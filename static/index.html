@@ -374,6 +374,8 @@ button.hero:active { background:var(--panel-2); transition-duration:60ms; }
   box-shadow:0 2px 5px rgba(0,0,0,.25); transition:transform .2s ease-out; }
 .switch input:checked + span { background:var(--green); border-color:transparent; }
 .switch input:checked + span::after { transform:translateX(20px); }
+.switch input:disabled { cursor:default; }
+.switch input:disabled + span { opacity:.45; }
 .switch input:focus-visible + span { outline:2px solid var(--tint); outline-offset:2px; }
 .svc { padding:0; }
 .svc .row { min-height:60px; }
@@ -416,6 +418,7 @@ button.hero:active { background:var(--panel-2); transition-duration:60ms; }
 .sheet .top button.done { font-weight:600; }
 .form { display:flex; flex-direction:column; gap:14px; padding-bottom:8px; }
 .form label.f { display:flex; flex-direction:column; gap:6px; font-size:13px; font-weight:600; color:var(--soft); }
+.form label.f[hidden] { display:none; }
 .form .err { color:var(--red); font-size:13px; font-weight:600; }
 .seg { display:flex; padding:3px; gap:3px; border-radius:12px; background:var(--panel-2); }
 .seg button { flex:1; min-height:38px; border:0; border-radius:9px; background:none; font-size:15px; font-weight:600; color:var(--soft); cursor:pointer; position:relative; }
@@ -1362,7 +1365,8 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   ];
   function openSheet(i, direct) {
     var from = direct ? saved : draft;
-    var s = i >= 0 ? clone(from.services[i]) : { name: '', repo: '', unit: '', kind: 'jar', target: '', asset_pattern: '', health_url: '', public_url: '', health_wait_sec: 0, enabled: true };
+    // A new app starts with two copies on: every app is set up that way unless it can't be.
+    var s = i >= 0 ? clone(from.services[i]) : { name: '', repo: '', unit: '', kind: 'jar', target: '', asset_pattern: '', health_url: '', public_url: '', health_wait_sec: 0, enabled: true, slots: true, upstream: '' };
     sheet = { i: i, s: s, direct: direct ? s.name : '' };
     var scrim = document.createElement('div'); scrim.className = 'scrim'; scrim.id = 'scrim';
     var el = document.createElement('div'); el.className = 'sheet'; el.id = 'sheet';
@@ -1377,8 +1381,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       }).join('') +
       '<div class="f" style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--soft)">What it ships<div class="seg" role="group" aria-label="What it ships">' +
       [['jar', 'Jar'], ['binary', 'Binary'], ['tarball', 'Tarball']].map(function (k) { return '<button type="button" data-kind="' + k[0] + '" aria-pressed="' + (s.kind === k[0]) + '">' + k[1] + '</button>'; }).join('') + '</div></div>' +
-      '<div class="set"><span class="main"><span class="label">Two copies</span><span class="sub">Starts the new one before stopping the old</span></span>' + toggle('data-b="slots"', s.slots, 'Two copies') + '</div>' +
-      '<label class="f" data-upstream' + (s.slots ? '' : ' hidden') + '>Caddy upstream file<input class="field mono" data-f="upstream" type="text" value="' + esc(s.upstream || '') + '" autocomplete="off" autocapitalize="off" spellcheck="false"></label>' +
+      '<div data-copies>' + copiesRow(s) + '</div>' +
       '<div class="set"><span class="main"><span class="label">Hand over</span><span class="sub">The new copy takes over the old one\'s work</span></span>' + toggle('data-b="handover"', s.handover, 'Hand over') + '</div>' +
       '<div class="err" id="sheet-err" hidden></div></div>';
     document.body.appendChild(scrim); document.body.appendChild(el);
@@ -1388,7 +1391,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       if (e.target.closest('[data-cancel]')) { closeSheet(); return; }
       if (e.target.closest('[data-done]')) { sheetDone(); return; }
       var k = e.target.closest('[data-kind]');
-      if (k) { sheet.s.kind = k.dataset.kind; el.querySelectorAll('[data-kind]').forEach(function (b) { b.setAttribute('aria-pressed', b === k); }); }
+      if (k) { sheet.s.kind = k.dataset.kind; el.querySelectorAll('[data-kind]').forEach(function (b) { b.setAttribute('aria-pressed', b === k); }); el.querySelector('[data-copies]').innerHTML = copiesRow(sheet.s); }
     });
     el.addEventListener('input', function (e) { var f = e.target.dataset.f; if (f) { sheet.s[f] = f === 'health_wait_sec' ? (parseInt(e.target.value, 10) || 0) : e.target.value.trim(); } });
     el.addEventListener('change', function (e) {
@@ -1397,12 +1400,24 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       if (b === 'slots') { el.querySelector('[data-upstream]').hidden = !e.target.checked; }
     });
   }
+  // The two-copies switch. A static site always swaps in one step; an app that can't run a
+  // second copy shows why, with the switch off and locked; a new app has no status yet.
+  function copiesRow(s) {
+    var st = (status || []).filter(function (x) { return x.name === s.name; })[0];
+    var always = s.kind === 'tarball', why = !always && st && !st.copies && !s.slots ? st.copies_why : '';
+    var sub = always ? 'Always on: its files swap in one step' : why || 'Starts the new one before stopping the old';
+    return '<div class="set"><span class="main"><span class="label">Two copies</span><span class="sub">' + esc(sub) + '</span></span>' +
+      toggle('data-b="slots"' + (always || why ? ' disabled' : ''), always || s.slots, 'Two copies') + '</div>' +
+      (always ? '' : '<label class="f" data-upstream' + (s.slots ? '' : ' hidden') + '>Address its first copy serves on<input class="field mono" data-f="upstream" type="text" inputmode="url" value="' + esc(s.upstream || '') + '" placeholder="127.0.0.1:8310" autocomplete="off" autocapitalize="off" spellcheck="false"></label>');
+  }
   function sheetDone() {
     var s = sheet.s, err = '';
     if (!s.name) { err = 'Give it a name.'; }
     else if (!/^[\w.-]+\/[\w.-]+$/.test(s.repo || '')) { err = 'The repo is owner/name.'; }
     else if ((sheet.direct ? saved : draft).services.some(function (x, j) { return j !== sheet.i && x.name === s.name; })) { err = 'Another app has that name.'; }
+    else if (s.slots && s.kind !== 'tarball' && !/^[^\s:]+:\d+$/.test(s.upstream || '')) { err = 'Give the address its first copy serves on, like 127.0.0.1:8310.'; }
     if (err) { var e = $('sheet-err'); e.textContent = err; e.hidden = false; return; }
+    if (s.kind === 'tarball') { s.slots = false; s.handover = false; }
     if (!s.slots) { delete s.upstream; }
     if (sheet.direct) {
       var was = sheet.direct, b = $('sheet').querySelector('[data-done]'); b.disabled = true; b.textContent = 'Saving…';
