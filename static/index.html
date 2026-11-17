@@ -1158,7 +1158,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       '<div class="set act"><span class="tile" aria-hidden="true">' + I.down + '</span><span class="main"><span class="label">Install new releases</span><span class="sub">' + esc(sub) + '</span></span>' +
       toggle('data-appon="' + esc(s.name) + '"' + (mode.active ? '' : ' disabled'), on, 'Install new releases for ' + label(s.name)) + '</div>' +
       '<button class="row act" type="button" data-appedit="' + esc(s.name) + '"><span class="tile" aria-hidden="true">' + I.sliders + '</span><span class="main"><span class="name">Deploy settings</span>' +
-      '<span class="sub">Repository, what it ships, two copies</span></span>' + I.chev + '</button></div>' + lockedWhy() + '</div>';
+      '<span class="sub">Repository, what it ships, zero downtime</span></span>' + I.chev + '</button></div>' + lockedWhy() + '</div>';
   }
   // Saves one app's change on its own, on top of what is saved (not of unsaved edits elsewhere in Settings).
   function saveApp(name, change) {
@@ -1405,9 +1405,9 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   function copiesRow(s) {
     var st = (status || []).filter(function (x) { return x.name === s.name; })[0];
     var always = s.kind === 'tarball', why = !always && st && !st.copies && !s.slots ? st.copies_why : '';
-    var sub = always ? 'Always on: its files swap in one step' : why || 'Starts the new one before stopping the old';
-    return '<div class="set"><span class="main"><span class="label">Two copies</span><span class="sub">' + esc(sub) + '</span></span>' +
-      toggle('data-b="slots"' + (always || why ? ' disabled' : ''), always || s.slots, 'Two copies') + '</div>' +
+    var sub = always ? 'Always on: its files swap in one step' : why || 'New release starts first, then takes over';
+    return '<div class="set"><span class="main"><span class="label">Zero-downtime deploys</span><span class="sub">' + esc(sub) + '</span></span>' +
+      toggle('data-b="slots"' + (always || why ? ' disabled' : ''), always || s.slots, 'Zero-downtime deploys') + '</div>' +
       (always ? '' : '<label class="f" data-upstream' + (s.slots ? '' : ' hidden') + '>Address its first copy serves on<input class="field mono" data-f="upstream" type="text" inputmode="url" value="' + esc(s.upstream || '') + '" placeholder="127.0.0.1:8310" autocomplete="off" autocapitalize="off" spellcheck="false"></label>');
   }
   function sheetDone() {

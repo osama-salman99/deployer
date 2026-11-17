@@ -17,8 +17,8 @@ var unitDir = "/etc/systemd/system"
 
 // oneCopy is the apps that can only ever run as one copy, and why.
 var oneCopy = map[string]string{
-	"deploy":             "It runs every deploy, so it can't swap itself out mid-deploy",
-	"session-controller": "It holds your live Claude sessions, which a second copy can't share",
+	"deploy":             "It runs the deploys, so it can't swap itself",
+	"session-controller": "It holds your live sessions, so one copy only",
 }
 
 // Copies says whether s can deploy with no downtime: "always" (its files swap in
@@ -38,7 +38,7 @@ func Copies(s Service) (state, why string) {
 			return "ready", ""
 		}
 	}
-	return "", "No second copy is set up for it on the VPS yet"
+	return "", "No second copy is set up on the VPS yet"
 }
 
 // checkCopies refuses a config that turns zero-downtime deploys on for an app that
