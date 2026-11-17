@@ -101,6 +101,7 @@ func newMux() *authz.Mux {
 	view("/api/status", deployer.HandleStatus)
 	view("/api/pipelines", deployer.HandlePipelines)
 	view("/api/deploy-metrics", deployer.HandleDeployMetrics)
+	view("/api/week", deployer.HandleWeek)
 	view("/api/mode", handleMode)
 	edit("/api/config", deployer.HandleConfig)
 	edit("/api/redeploy/", deployer.HandleRedeploy)

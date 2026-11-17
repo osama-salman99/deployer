@@ -19,7 +19,7 @@ import (
 var wantRoutes = map[string]string{
 	// Pages and reads; any other method on them needs edit.
 	"/": "view", "/apps": "view", "/settings": "view", "/api/status": "view",
-	"/api/pipelines": "view", "/api/deploy-metrics": "view", "/api/mode": "view", "/api/rollback-plan/": "view",
+	"/api/pipelines": "view", "/api/deploy-metrics": "view", "/api/week": "view", "/api/mode": "view", "/api/rollback-plan/": "view",
 	// Changes, and the config with its secrets.
 	"/api/config": "edit", "/api/redeploy/": "edit", "/api/rollback/": "edit", "/api/decommission/": "edit",
 	// What a home-screen app and GitHub need before anyone signs in.
