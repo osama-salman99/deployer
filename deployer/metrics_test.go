@@ -134,3 +134,19 @@ func TestMetricsAnswerAnUnchangedRecordWith304(t *testing.T) {
 		t.Errorf("after a new push: %d, same tag %v", changed.Code, changed.Header().Get("ETag") == tag)
 	}
 }
+
+// The Activity page asks for one day at a time when that day lies beyond the newest
+// pushes it loaded: since is included, until is not.
+func TestMetricsServeOneStretchOfTime(t *testing.T) {
+	metricsFile = filepath.Join(t.TempDir(), "m.jsonl")
+	metricsSeen = nil
+	for i, at := range []int64{1_000, 1_999, 2_000, 2_500, 3_000} {
+		appendMetric(PushMetric{At: at, Service: "svc", Run: int64(i + 1), Outcome: "live", TotalSec: 30})
+	}
+	rec := httptest.NewRecorder()
+	HandleDeployMetrics(rec, httptest.NewRequest("GET", "/api/deploy-metrics?since=2000&until=3000", nil))
+	var got []PushMetric
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || len(got) != 2 || got[0].At != 2_500 || got[1].At != 2_000 {
+		t.Fatalf("served %s, want the pushes at 2500 and 2000, newest first", rec.Body.String())
+	}
+}

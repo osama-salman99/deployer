@@ -227,6 +227,11 @@ func HandleDeployMetrics(w http.ResponseWriter, r *http.Request) {
 		limit = n
 	}
 	only := r.URL.Query().Get("service")
+	// since/until (Unix seconds, until exclusive) pick one stretch, such as a day the
+	// Activity page shows that lies beyond the newest pushes it loads.
+	since, _ := strconv.ParseInt(r.URL.Query().Get("since"), 10, 64)
+	until, _ := strconv.ParseInt(r.URL.Query().Get("until"), 10, 64)
+	inRange := func(at int64) bool { return at >= since && (until <= 0 || at < until) }
 	out, seen := []PushMetric{}, map[string]bool{}
 	metricsMu.Lock()
 	f, err := os.Open(metricsFile)
@@ -234,7 +239,7 @@ func HandleDeployMetrics(w http.ResponseWriter, r *http.Request) {
 		sc := bufio.NewScanner(f)
 		for sc.Scan() {
 			var m PushMetric
-			if json.Unmarshal(sc.Bytes(), &m) == nil && (only == "" || m.Service == only) && !seen[metricKey(m.Service, m.Run)] {
+			if json.Unmarshal(sc.Bytes(), &m) == nil && (only == "" || m.Service == only) && inRange(m.At) && !seen[metricKey(m.Service, m.Run)] {
 				seen[metricKey(m.Service, m.Run)] = true
 				out = append(out, m)
 			}
