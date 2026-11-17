@@ -1082,6 +1082,10 @@ func pollOnce() {
 		if !s.Enabled || rel.Tag == "" || rel.Tag == deployedTag(s) {
 			continue
 		}
+		// Rolled back by hand: new releases wait until someone installs one.
+		if heldTag(s) != "" {
+			continue
+		}
 
 		// A release that already failed is retried on a widening backoff, not every
 		// tick, and eventually left for a human — so a transient failure recovers on

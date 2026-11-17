@@ -104,6 +104,8 @@ func newMux() *authz.Mux {
 	view("/api/mode", handleMode)
 	edit("/api/config", deployer.HandleConfig)
 	edit("/api/redeploy/", deployer.HandleRedeploy)
+	view("/api/rollback-plan/", deployer.HandleRollbackPlan)
+	edit("/api/rollback/", deployer.HandleRollback)
 	edit("/api/decommission/", deployer.HandleDecommission)
 	return mux
 }

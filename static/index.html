@@ -149,7 +149,7 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
 .chip { display:inline-flex; align-items:center; gap:6px; flex:none; height:24px; padding:0 9px; border-radius:999px;
   font-size:13px; font-weight:600; white-space:nowrap; color:var(--c); background:color-mix(in srgb, var(--c) 13%, transparent); }
 .chip::before { content:""; width:7px; height:7px; border-radius:50%; background:currentColor; }
-.chip.red { --c:var(--red); } .chip.amber { --c:var(--amber); } .chip.blue { --c:var(--blue); } .chip.grey { --c:var(--faint); } .chip.green { --c:var(--green); }
+.chip.red { --c:var(--red); } .chip.amber { --c:var(--amber); } .chip.blue { --c:var(--blue); } .chip.grey { --c:var(--soft); } .chip.green { --c:var(--green); }
 .chip.blue::before { animation:pulse 1.4s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity:.3; } }
 @media (prefers-reduced-motion: reduce) { .chip.blue::before { animation:none; } }
@@ -215,6 +215,7 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
 @media (hover: hover) and (pointer: fine) { .links a:hover, .links button:not([disabled]):hover { filter:brightness(1.06); } }
 .links a:active, .links button:not([disabled]):active { filter:brightness(.9); transition-duration:60ms; }
 .links button[disabled] { opacity:.45; cursor:default; }
+.links .why { flex-basis:100%; color:var(--soft); font-size:13px; padding:0 4px; }
 .links svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
 .steps { font-size:15px; color:var(--soft); padding-left:20px; display:flex; flex-direction:column; gap:4px; }
 .split { display:flex; height:6px; gap:2px; }
@@ -543,6 +544,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     bad: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>',
     chev: '<svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="M1.5 1.5L6.5 7l-5 5.5"/></svg>',
     up: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>',
+    back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>',
     plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
     warn: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5M12 16.5v.5"/></svg>'
   };
@@ -1025,6 +1027,23 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     if (!s.enabled || s.failed || s.deploying || !s.tag || installHTML(s)) { return ''; }
     return '<button type="button" data-redeploy="' + esc(s.name) + '" data-ver="' + esc(shortVer(s.tag)) + '"' + (mode.active ? '' : ' disabled') + '>' + I.retry + 'Redeploy ' + esc(shortVer(s.tag)) + '</button>';
   }
+  // Roll back: Deploy names the release that was live before this one, or why it may not go back.
+  var rbPlan = {};
+  function rollbackHTML(s) {
+    if (!s.enabled || s.deploying || !s.tag) { return ''; }
+    var p = rbPlan[s.name];
+    if (!p || p.tag !== s.tag) {
+      rbPlan[s.name] = { tag: s.tag };
+      getJSON('/api/rollback-plan/' + encodeURIComponent(s.name)).then(function (r) { rbPlan[s.name] = { tag: s.tag, plan: r }; renderAppSheet(); })
+        .catch(function () {});
+      return '';
+    }
+    if (!p.plan || !p.plan.to) { return ''; }
+    var ver = shortVer(p.plan.to), ok = p.plan.ok && mode.active;
+    return '<button type="button" data-rollback="' + esc(s.name) + '" data-ver="' + esc(ver) + '"' + (ok ? '' : ' disabled') +
+      (p.plan.ok ? '' : ' title="' + esc(p.plan.why || '') + '"') + '>' + I.back + 'Roll back to ' + esc(ver) + '</button>' +
+      (p.plan.ok ? '' : '<span class="why">' + esc(p.plan.why || '') + '</span>');
+  }
   function loadAppPushes(name) {
     return getJSON('/api/deploy-metrics?service=' + encodeURIComponent(name) + '&limit=10', { cache: 'no-cache' }).then(function (m) {
       appPushes[name] = Array.isArray(m) ? m : []; renderApps();
@@ -1037,6 +1056,8 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     if (s.failed) { return { chip: '<span class="chip ' + (s.failed_permanent ? 'red">Deploy failed' : 'amber">Retrying') + '</span>', level: 3, failed: true }; }
     var down = (s.state && s.state !== 'active' && s.state !== 'n/a') || (s.has_health && !s.healthy);
     if (down) { return { chip: '<span class="chip red">Down</span>', level: 3, down: true }; }
+    // Rolled back by hand: running as it should, new releases wait until one is installed.
+    if (s.held) { return { chip: '<span class="chip grey">Held at ' + esc(shortVer(s.tag)) + '</span>', level: 1, held: true }; }
     if (!s.up_to_date && s.latest && s.tag) { return { chip: '<span class="chip amber">' + esc(shortVer(s.latest)) + ' waiting</span>', level: 2, behind: true }; }
     return { chip: '<span class="dot" title="Up"></span>', level: 0 };
   }
@@ -1052,14 +1073,14 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     var chip = st.level || !s.enabled ? st.chip : '<span class="chip green">Live</span>';
     var facts = '<div class="figs">' + (s.tag ? '<span class="fig num">' + I.flag + esc(shortVer(s.tag)) + '</span>' : '<span class="fig">Never deployed</span>') +
       (s.deployed_at ? '<span class="fig num" title="When this version went on">' + I.clock + esc(ago(Date.parse(s.deployed_at) / 1000)) + '</span>' : '') + '</div>' +
-      (s.latest && !s.up_to_date ? '<div class="figs"><span class="fig num">Newest release ' + esc(shortVer(s.latest)) + '</span></div>' : '') +
+      (s.latest && !s.up_to_date ? '<div class="figs"><span class="fig num">Newest release ' + esc(shortVer(s.latest)) + (s.held ? ', waits for you' : '') + '</span></div>' : '') +
       (s.latest_err ? '<div class="figs"><span class="chip amber">Cannot see its releases</span><span class="fig" title="' + esc(String(s.latest_err).slice(0, 90)) + '">' + esc(releaseWhy(s.latest_err)) + '</span></div>' : '') +
       (s.failed ? '<div class="figs"><span class="fig num">' + I.retry + esc(shortVer(s.failed_tag)) + ' failed ' + (s.failed_attempts || 1) + (s.failed_attempts > 1 ? ' times' : ' time') + '</span></div>' : '');
     var act = st.failed ? '<div class="actions"><button class="btn primary" type="button" data-retry="' + esc(s.name) + '"' + (mode.active ? '' : ' disabled') + '>' + I.retry + 'Retry ' + esc(shortVer(s.failed_tag)) + '</button>' + lockedWhy() + '</div>' : installHTML(s);
     var push = pushesHTML(s), hist = '', typ = '';
     if (push) { var cut = push.indexOf('<div class="hist">'); typ = push.slice(0, cut); hist = push.slice(cut).replace('<div class="hist">', '<div class="group hist">'); }
     var links = (iconURL[s.name] ? '<a href="' + esc(iconURL[s.name].replace(/\/favicon\.svg$/, '/')) + '" target="_blank" rel="noopener">' + I.ext + 'Open app</a>' : '') +
-      (s.repo ? '<a href="https://github.com/' + esc(s.repo) + '/releases" target="_blank" rel="noopener">' + I.ext + 'Releases</a>' : '') + redeployHTML(s);
+      (s.repo ? '<a href="https://github.com/' + esc(s.repo) + '/releases" target="_blank" rel="noopener">' + I.ext + 'Releases</a>' : '') + redeployHTML(s) + rollbackHTML(s);
     return '<div class="top"><span class="apphead">' + iconHTML(s.name) + '<span class="main"><h3 id="appsheet-title">' + esc(label(s.name)) + '</h3><span class="figs">' + chip + '</span></span></span>' +
       '<button class="done" type="button" data-close>Done</button></div><div class="body">' + act +
       '<div class="card">' + facts + typ + '</div>' +
@@ -1366,6 +1387,8 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       }).catch(function () { toast('Could not reach Deploy'); }).then(function () { rt.disabled = false; });
       return;
     }
+    var rb = t.closest('[data-rollback]');
+    if (rb) { e.stopPropagation(); if (!rb.disabled && mode.active) { confirmRollback(rb.dataset.rollback, rb.dataset.ver); } return; }
     var rd = t.closest('[data-redeploy]');
     if (rd) { if (!rd.disabled && mode.active) { confirmRedeploy(rd.dataset.redeploy, rd.dataset.ver); } return; }
     var dc = t.closest('[data-decom]');
@@ -1410,6 +1433,28 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
         if (r.status === 202) { toast('Deploying ' + label(name) + ' again'); setTimeout(refresh, 800); return; }
         if (r.status === 409) { toast('Health is deploying right now'); return; }
         toast('Could not redeploy ' + label(name));
+      }).catch(function () { toast('Could not reach Deploy'); }).then(closeSheet);
+    });
+  }
+  function confirmRollback(name, ver) {
+    var scrim = document.createElement('div'); scrim.className = 'scrim'; scrim.id = 'scrim';
+    var el = document.createElement('div'); el.className = 'sheet'; el.id = 'sheet';
+    el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'sheet-title');
+    el.innerHTML = '<div class="grab" aria-hidden="true"></div><div class="form" style="padding-top:8px;text-align:center;align-items:center">' +
+      '<h3 id="sheet-title" style="font-size:20px">Roll ' + esc(label(name)) + ' back to ' + esc(ver) + '?</h3>' +
+      '<p style="color:var(--soft);font-size:15px;max-width:34ch">New releases then wait until you install one.</p>' +
+      '<button class="btn primary" type="button" data-yes style="width:100%">' + I.back + 'Roll back to ' + esc(ver) + '</button>' +
+      '<button class="btn plain" type="button" data-no style="width:100%">Keep it running</button></div>';
+    document.body.appendChild(scrim); document.body.appendChild(el);
+    requestAnimationFrame(function () { scrim.classList.add('on'); el.classList.add('on'); });
+    scrim.addEventListener('click', closeSheet);
+    el.addEventListener('click', function (e) {
+      if (e.target.closest('[data-no]')) { closeSheet(); return; }
+      var y = e.target.closest('[data-yes]'); if (!y) { return; }
+      y.disabled = true;
+      api('/api/rollback/' + encodeURIComponent(name), { method: 'POST' }).then(function (r) {
+        if (r.status === 202) { toast('Rolling ' + label(name) + ' back to ' + ver); setTimeout(refresh, 800); return; }
+        return r.text().then(function (t) { toast(r.status === 409 && t.trim() ? t.trim().slice(0, 90) : 'Could not roll ' + label(name) + ' back'); });
       }).catch(function () { toast('Could not reach Deploy'); }).then(closeSheet);
     });
   }

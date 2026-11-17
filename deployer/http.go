@@ -75,6 +75,7 @@ type StatusRow struct {
 	FailedTag  string `json:"failed_tag"`       // the tag that failed
 	FailedPerm bool   `json:"failed_permanent"` // auto-retries spent; only a manual Retry will move it
 	FailedTry  int    `json:"failed_attempts"`  // how many full deploy cycles have failed
+	Held       string `json:"held"`             // rolled back by hand to this tag; new releases wait
 }
 
 // StatusRows probes every service: its unit, its health address and its newest release.
@@ -124,6 +125,7 @@ func StatusRows() []StatusRow {
 				Failed:     onLatest,
 				FailedPerm: onLatest && rec.permanent(),
 				FailedTry:  rec.Attempts,
+				Held:       heldTag(s),
 			}
 			if s.HealthURL != "" {
 				out[i].Healthy = httpOK(s.HealthURL)
@@ -159,6 +161,8 @@ func HandleRedeploy(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimPrefix(r.URL.Path, "/api/redeploy/")
 	for _, s := range Get().Services {
 		if s.Name == name {
+			// Installing the newest by hand is "resume": it lifts a rollback's hold.
+			clearHold(s)
 			go func(s Service) {
 				// Pressing this is a human saying "try it again", so it clears the
 				// block the poller respects on a release that failed before.
@@ -310,6 +314,11 @@ func HandleWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 	if !svc.Enabled {
 		log.Printf("deployer: %s is disabled, ignoring release %s", svc.Name, p.Release.TagName)
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	if h := heldTag(svc); h != "" {
+		log.Printf("deployer: %s is held at %s after a rollback, release %s waits", svc.Name, h, p.Release.TagName)
 		w.WriteHeader(http.StatusOK)
 		return
 	}
