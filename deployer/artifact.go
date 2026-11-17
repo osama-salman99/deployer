@@ -82,10 +82,7 @@ func installFile(s Service, tmp, tag string) (string, error) {
 		return "", err
 	}
 
-	mode := os.FileMode(0o644)
-	if s.Kind == KindBinary {
-		mode = 0o755
-	}
+	mode := artifactMode(s)
 
 	// Stage beside the target so the swap below is a same-filesystem rename.
 	staged := s.Target + ".new"
@@ -347,4 +344,13 @@ func copyFile(src, dst string, mode os.FileMode) error {
 		return err
 	}
 	return out.Sync()
+}
+
+// artifactMode is how an installed release file is marked: a binary must be
+// runnable, a jar only readable. Both the single copy and each of two copies use it.
+func artifactMode(s Service) os.FileMode {
+	if s.Kind == KindBinary {
+		return 0o755
+	}
+	return 0o644
 }

@@ -224,7 +224,7 @@ func switchSlots(s Service, tmp, tag string) error {
 	n := withSlot(s, next)
 
 	jar := slotJar(s, next)
-	if err := copyFile(tmp, jar+".new", 0o644); err != nil {
+	if err := copyFile(tmp, jar+".new", artifactMode(s)); err != nil {
 		os.Remove(jar + ".new")
 		return fmt.Errorf("install: %w", err)
 	}

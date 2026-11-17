@@ -256,3 +256,21 @@ func TestAskHandoverPostsTheAction(t *testing.T) {
 		t.Fatal("a refused handover must be an error")
 	}
 }
+
+// A program (Health) runs as two copies too: the copy it switches to must be runnable,
+// or every deploy fails with "Permission denied" while the old copy keeps serving.
+func TestSwitchSlotsInstallsARunnableBinary(t *testing.T) {
+	s, _ := slotFixture(t, true)
+	s.Name, s.Unit, s.Kind = "vps-health", "vps-health@.service", KindBinary
+	s.Target = filepath.Join(filepath.Dir(s.Target), "vps-health")
+	if err := switchSlots(s, newJar(t), "v2"); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Stat(filepath.Join(filepath.Dir(s.Target), "vps-health-b"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Mode().Perm()&0o111 == 0 {
+		t.Fatalf("copy b's program is %v, want it runnable", fi.Mode().Perm())
+	}
+}
