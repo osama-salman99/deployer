@@ -2,7 +2,6 @@ package deployer
 
 import (
 	"encoding/json"
-	"math"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -46,10 +45,6 @@ func TestWeekCountsTheOwnersDaysAndTheWeekBefore(t *testing.T) {
 	}
 	if wk.Prev.Live != 2 || wk.Prev.Failed != 0 || wk.Prev.Typical != 120 {
 		t.Fatalf("week before %+v, want 2 live, typical 120 s", wk.Prev)
-	}
-	parts := wk.This.Runner + wk.This.Build + wk.This.Line + wk.This.Deploy
-	if math.Abs(parts-wk.This.Typical) > 0.01 || math.Abs(wk.This.Build-40) > 0.01 {
-		t.Fatalf("split %+v: the parts should add up to the typical push, build 40 s", wk.This)
 	}
 
 	// The handler reads the record and honours the zone the page sends.

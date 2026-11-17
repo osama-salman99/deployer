@@ -28,14 +28,6 @@ type WeekStats struct {
 	Live    int     `json:"live"`
 	Failed  int     `json:"failed"`
 	Typical float64 `json:"typical"` // median push to live, seconds
-	Slow    float64 `json:"slow"`    // nine in ten were live within this
-	// Where a typical push's time went: each stage's share of the middle half of
-	// pushes by total time (summing every push let a few that queued for minutes
-	// make waiting look like half of every push), applied to the typical push.
-	Runner float64 `json:"runner"` // waiting for a build server
-	Build  float64 `json:"build"`
-	Line   float64 `json:"line"` // built, waiting to be installed
-	Deploy float64 `json:"deploy"`
 }
 
 // Week is what /api/week answers.
@@ -85,21 +77,6 @@ func weekOf(pushes []PushMetric, now time.Time, loc *time.Location) Week {
 		}
 		sort.Slice(l, func(a, b int) bool { return l[a].TotalSec < l[b].TotalSec })
 		s.Typical = l[len(l)/2].TotalSec
-		s.Slow = l[min(len(l)-1, len(l)*9/10)].TotalSec
-		cut := 0
-		if len(l) >= 4 {
-			cut = len(l) / 4
-		}
-		var q, b, ln, d float64
-		for _, m := range l[cut : len(l)-cut] {
-			q += m.QueueSec
-			b += m.BuildSec
-			d += m.DeploySec
-			ln += max(0, m.TotalSec-m.QueueSec-m.BuildSec-m.DeploySec)
-		}
-		if all := q + b + ln + d; all > 0 {
-			s.Runner, s.Build, s.Line, s.Deploy = q/all*s.Typical, b/all*s.Typical, ln/all*s.Typical, d/all*s.Typical
-		}
 		return s
 	}
 	return Week{Days: days[7:], This: stats(1), Prev: stats(0)}
