@@ -370,6 +370,7 @@ button.hero:active { background:var(--panel-2); transition-duration:60ms; }
 /* ── the edit sheet ── */
 .scrim { position:fixed; inset:0; z-index:50; background:rgba(0,0,0,.35); opacity:0; transition:opacity .2s; }
 .scrim.on { opacity:1; }
+.sheet:focus { outline:none; }
 .sheet { position:fixed; left:0; right:0; bottom:0; z-index:51; margin:0 auto; width:min(100%, 600px); max-height:92vh; overflow-y:auto;
   background:var(--bg); border-radius:22px 22px 0 0; padding:8px 16px calc(24px + env(safe-area-inset-bottom));
   transform:translateY(100%); transition:transform .28s cubic-bezier(.2,.8,.2,1); overscroll-behavior:contain; }
@@ -1121,7 +1122,9 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       if (ed && saved) { saved.services.forEach(function (x, j) { if (x.name === ed.dataset.appedit) { openSheet(j, true); } }); }
     });
     el.addEventListener('change', function (e) { var n = e.target.dataset.appon; if (n) { setAppOn(n, e.target.checked); } });
-    var d = el.querySelector('[data-close]'); if (d) { d.focus({ preventScroll: true }); }
+    // Focus goes to the sheet itself, as dialogs do: a screen reader starts at its title and Tab reaches Done next,
+    // without a focus ring on Done when the sheet opens from a link.
+    el.tabIndex = -1; el.focus({ preventScroll: true });
   }
   function closeAppSheet(now) {
     var el = $('appsheet'), sc = $('appscrim'), was = appSheet; appSheet = '';
