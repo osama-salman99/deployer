@@ -378,7 +378,14 @@ button.hero:active { background:var(--panel-2); transition-duration:60ms; }
 .appsheet .hist { margin:0; border:0; }
 .kv { display:flex; flex-direction:column; gap:6px; }
 /* An app's own pushes: its usual push as a bar on the scale of the slowest app, then its latest pushes. */
-.typ { display:flex; flex-direction:column; gap:8px; }
+.typ { display:flex; flex-direction:column; gap:10px; }
+.vline { display:flex; align-items:baseline; gap:12px; }
+.vline b { font-size:20px; line-height:24px; font-weight:700; letter-spacing:-.01em; }
+.vline span { margin-left:auto; font-size:15px; color:var(--soft); }
+.typfigs { flex-wrap:wrap; gap:4px 12px; }   /* fits one line on a 402 pt phone; wraps on a smaller one */
+.typfigs .fig { font-size:13px; }
+.typfigs .total { font-size:15px; color:var(--ink); font-weight:600; }
+.typfigs .key { margin-left:auto; }
 .scale { height:8px; border-radius:4px; background:var(--panel-2); overflow:hidden; }
 .scale > .split { height:8px; gap:2px; transition:width .25s ease-out; }
 .scale > .split > i { border-radius:0; }
@@ -625,7 +632,6 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   var I = {
     clock: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
     timer: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4M9 2h6"/></svg>',
-    flag: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4h11l-2 4 2 4H5"/></svg>',
     person: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>',
     tag: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8L3 12Z"/><circle cx="7.5" cy="8.5" r="1.5"/></svg>',
     down: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
@@ -1173,10 +1179,10 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
         (t.w ? '<i style="flex:' + t.w + ';background:var(--faint);opacity:.5"></i>' : '') +
         (t.b ? '<i style="flex:' + t.b + ';background:var(--blue)"></i>' : '') +
         (t.d ? '<i style="flex:' + t.d + ';background:var(--green)"></i>' : '') + '</div></div>' +
-        '<div class="figs"><span class="fig num" title="Its usual push, from push to live">' + I.timer + 'usually ' + dur(t.total) + '</span>' +
-        '<span class="fig num"><i class="sw" style="background:var(--blue)"></i>build ' + dur(t.b) + '</span>' +
-        '<span class="fig num"><i class="sw" style="background:var(--green)"></i>deploy ' + dur(t.d) + '</span>' +
-        (t.w >= 5 ? '<span class="fig num" title="Waiting for a build runner or for Deploy"><i class="sw" style="background:var(--faint);opacity:.5"></i>waiting ' + dur(t.w) + '</span>' : '') + '</div></div>';
+        // Under the bar: the whole usual push, then what its two colours are.
+        '<div class="figs typfigs"><span class="fig num total" title="Its usual push, from push to live' + (t.w >= 5 ? ', waiting ' + dur(t.w) + ' of it' : '') + '">~' + dur(t.total) + '</span>' +
+        '<span class="fig num key"><i class="sw" style="background:var(--blue)"></i>build ' + dur(t.b) + '</span>' +
+        '<span class="fig num"><i class="sw" style="background:var(--green)"></i>deploy ' + dur(t.d) + '</span></div></div>';
     }
     return html + '<div class="hist">' + list.slice(0, 5).map(function (m) { return recentRow(metricRow(m, 'a:'), true); }).join('') + '</div>';
   }
@@ -1256,8 +1262,9 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   function appSheetHTML(s) {
     var st = appState(s), res = decomResult[s.name];
     var chip = st.level || !s.enabled ? st.chip : '<span class="chip green">Live</span>';
-    var facts = '<div class="figs">' + (s.tag ? '<span class="fig num">' + I.flag + esc(shortVer(s.tag)) + '</span>' : '<span class="fig">Never deployed</span>') +
-      (s.deployed_at ? '<span class="fig num" title="When this version went on">' + I.clock + esc(ago(Date.parse(s.deployed_at) / 1000)) + '</span>' : '') + '</div>' +
+    // What runs now: the version, and when it went on, in one line with no icons.
+    var facts = '<div class="vline">' + (s.tag ? '<b class="num">' + esc(shortVer(s.tag)) + '</b>' : '<b>Never deployed</b>') +
+      (s.deployed_at ? '<span class="num" title="When this version went on">' + esc(ago(Date.parse(s.deployed_at) / 1000)) + '</span>' : '') + '</div>' +
       (s.latest && !s.up_to_date ? '<div class="figs"><span class="fig num">Newest release ' + esc(shortVer(s.latest)) + (s.held ? ', waits for you' : '') + '</span></div>' : '') +
       (s.latest_err ? '<div class="figs"><span class="chip amber">Cannot see its releases</span><span class="fig" title="' + esc(String(s.latest_err).slice(0, 90)) + '">' + esc(releaseWhy(s.latest_err)) + '</span></div>' : '') +
       (s.failed ? '<div class="figs"><span class="fig num">' + I.retry + esc(shortVer(s.failed_tag)) + ' failed ' + (s.failed_attempts || 1) + (s.failed_attempts > 1 ? ' times' : ' time') + '</span></div>' : '');
