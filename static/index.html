@@ -170,7 +170,7 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
 .push > .row[data-push]::before { content:""; position:absolute; inset:-7px -14px; }
 .push .head .name { font-weight:600; font-size:17px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .push .head .chip { margin-left:auto; }
-.push .title { font-size:15px; color:var(--soft); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.push .msg { margin:0; font-size:15px; line-height:1.4; color:var(--ink); overflow-wrap:anywhere; }
 .track { display:flex; gap:3px; height:8px; }
 .track > span { position:relative; z-index:0; border-radius:4px; background:var(--panel-2); overflow:hidden; min-width:18px; }
 .track > span > i { position:absolute; z-index:-1; left:0; top:0; bottom:0; border-radius:4px; background:var(--blue); transition:width .9s linear; }
@@ -218,6 +218,9 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
 .closing > .keys[hidden] { display:block; }
 .closing > .row .sub { white-space:normal; overflow:visible; }
 .sliding { overflow:hidden; }
+/* A box whose height is being animated (opening, closing, arriving, leaving) clips its contents instead of squeezing
+   them: in a column of flex items (a push on its way, the verdict) they would otherwise shrink and overlap mid-slide. */
+.sliding > * { flex-shrink:0; }
 .more .body { font-size:15px; color:var(--soft); display:flex; flex-direction:column; gap:8px; overflow-wrap:anywhere; }
 .links { display:flex; flex-wrap:wrap; gap:8px; }
 .links a, .links button { display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:0 14px; border-radius:999px; background:var(--panel-2);
@@ -686,15 +689,15 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     var h = el.offsetHeight;
     if (calmMotion.matches || !el.animate || !h) { return; }
     var g = box.children.length > 1 ? gapOf(box) : 0;
-    el.style.overflow = 'hidden';
+    el.classList.add('sliding');
     var a = el.animate([{ height: '0px', opacity: 0, marginBottom: -g + 'px' }, { height: h + 'px', opacity: 1, marginBottom: '0px' }], { duration: 260, easing: EASE });
-    a.onfinish = a.oncancel = function () { el.style.overflow = ''; };
+    a.onfinish = a.oncancel = function () { el.classList.remove('sliding'); };
   }
   function shrink(box, el) {
     var h = el.offsetHeight;
     if (calmMotion.matches || !el.animate || !h) { el.remove(); return; }
     var g = box.children.length > 1 ? gapOf(box) : 0;
-    el.classList.add('leaving'); el.removeAttribute('data-key'); el.style.overflow = 'hidden'; el.style.pointerEvents = 'none';
+    el.classList.add('leaving', 'sliding'); el.removeAttribute('data-key'); el.style.pointerEvents = 'none';
     var a = el.animate([{ height: h + 'px', opacity: 1, marginBottom: '0px' }, { height: '0px', opacity: 0, marginBottom: -g + 'px' }], { duration: 220, easing: EASE, fill: 'forwards' });
     a.onfinish = a.oncancel = function () { el.remove(); };
   }
@@ -861,12 +864,12 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     return '<article class="card push' + (failed ? ' failed' : '') + (cancelled ? ' cancelled' : '') + (open ? ' open' : '') + '">' +
       '<button class="row" type="button" data-push="' + esc(pushKey(p)) + '" aria-expanded="' + open + '" style="padding:0;min-height:0;background:none">' +
       '<span class="main"><span class="head">' + iconHTML(p.name) + '<span class="name">' + esc(label(p.name)) + '</span><span class="ver">' + esc(p.version || shortVer(p.tag)) + '</span>' + chip + '</span>' +
-      (open ? '<span class="title">' + esc(p.title) + '</span>' : '') + '</span></button>' +
+      '</span></button>' +
       (failed ? '' : '<div class="track" aria-hidden="true"><span class="' + bSeg + '" style="flex:' + g.b.toFixed(0) + '"><i style="width:' + (g.bf * 100).toFixed(1) + '%"></i></span>' +
         '<span class="' + dSeg + '" style="flex:' + g.d.toFixed(0) + '"><i style="width:' + (g.df * 100).toFixed(1) + '%"></i></span></div>') +
       '<div class="figs">' + figs + '</div>' + actions +
-      '<div class="more" style="padding:0"' + (open ? '' : ' hidden') + '>' + bodyHTML(p) +
-      '<div class="figs">' + (p.by ? '<span class="fig">' + I.person + esc(p.by) + '</span>' : '') + '<span class="fig">' + esc(p.sha) + '</span></div>' +
+      // Opened, the commit message shows below everything else, so nothing above it moves while the card grows.
+      '<div class="more" style="padding:0"' + (open ? '' : ' hidden') + '><p class="msg">' + esc(p.title) + '</p>' + bodyHTML(p) +
       (!failed && p.url ? '<div class="links"><a href="' + esc(p.url) + '" target="_blank" rel="noopener">' + I.ext + 'Build on GitHub</a></div>' : '') + '</div>' +
       '</article>';
   }
@@ -1075,12 +1078,12 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
         '<span class="d">' + dayName(days, i) + '</span></button>';
     }).join('') + '</div>'));
     var rows = dayRows(days, sel), box = $('recent');
-    $('day-name').textContent = dayName(days, sel, true);
+    var dn = dayName(days, sel, true); if ($('day-name').textContent !== dn) { $('day-name').textContent = dn; }
     sec.hidden = false;
     box.classList.toggle('loading', !rows);
     if (!rows) { return; }
     var bad = rows.filter(function (r) { return r.outcome !== 'live'; }).length;
-    $('day-n').innerHTML = rows.length ? '<span class="num">' + (rows.length - bad) + ' live</span>' + (bad ? '<span class="num bad">' + bad + ' failed</span>' : '') : '';
+    morph($('day-n'), frag('<span class="cnt" id="day-n">' + (rows.length ? '<span class="num">' + (rows.length - bad) + ' live</span>' + (bad ? '<span class="num bad">' + bad + ' failed</span>' : '') : '') + '</span>'));
     var items = folded(rows).map(function (f) { return f.one ? { key: f.one.key, html: tlRow(f.one) } : foldRow(f, days[sel].at); });
     keyed(box, items.length ? few('recent', items) : [{ key: 'none', html: '<div class="tl-none">Nothing pushed this day</div>' }]);
   }
