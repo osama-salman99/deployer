@@ -329,7 +329,25 @@ button.hero:active { background:var(--panel-2); transition-duration:60ms; }
 .sw { width:9px; height:9px; border-radius:3px; flex:none; }
 .hist { margin:0 -14px; border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
 .hist > * + * { border-top:1px solid var(--line); }
-.danger-zone { border-top:1px solid var(--line); padding-top:12px; display:flex; flex-direction:column; gap:8px; align-items:flex-start; }
+/* The app's actions and links as rows: a tinted icon square, what it does, a line saying more. */
+.row.act { text-decoration:none; color:inherit; }
+.set.act .label { font-weight:600; }
+.set.act .sub, .appsheet .row.act .sub { font-size:13px; }
+.row.act .appicon { width:30px; height:30px; border-radius:8px; }
+.row.act .appicon img { width:24px; height:24px; }
+.row.act .tile, .set.act .tile { width:30px; height:30px; flex:none; border-radius:8px; display:grid; place-items:center;
+  background:color-mix(in srgb, var(--tint) 14%, transparent); color:var(--tab-ink, var(--tint)); }
+.row.act .tile svg, .set.act .tile svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }
+.row.act .sub { font-size:13px; white-space:normal; }
+.row.act[disabled] { cursor:default; }
+.row.act[disabled] .tile, .row.act[disabled] .name, .row.act[disabled] > .chev { opacity:.45; }
+.row.act[disabled]:active { background:none; }
+.chev.out { width:14px; height:14px; }
+/* Decommission: one red row on its own at the very end, as iOS puts a delete. */
+.danger-zone { margin-top:10px; display:flex; flex-direction:column; gap:6px; }
+.row.danger { justify-content:center; color:var(--red); font-weight:600; min-height:52px; }
+.row.danger[disabled] { opacity:.45; cursor:default; }
+.danger-zone .note { margin:0 14px; }
 
 /* ── settings ── */
 .set { display:flex; align-items:center; gap:12px; min-height:56px; padding:8px 14px; }
@@ -546,6 +564,10 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     timer: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4M9 2h6"/></svg>',
     flag: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4h11l-2 4 2 4H5"/></svg>',
     person: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>',
+    tag: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8L3 12Z"/><circle cx="7.5" cy="8.5" r="1.5"/></svg>',
+    down: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
+    sliders: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg>',
+    out: '<svg class="chev out" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16L16 8M9 8h7v7"/></svg>',
     ext: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
     retry: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>',
     lock: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
@@ -1043,7 +1065,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   // Putting the running version on again is rarely needed, so it sits with the app's other links, not up top.
   function redeployHTML(s) {
     if (!s.enabled || s.failed || s.deploying || !s.tag || installHTML(s)) { return ''; }
-    return '<button type="button" data-redeploy="' + esc(s.name) + '" data-ver="' + esc(shortVer(s.tag)) + '"' + (mode.active ? '' : ' disabled') + '>' + I.retry + 'Redeploy ' + esc(shortVer(s.tag)) + '</button>';
+    return actRow('data-redeploy="' + esc(s.name) + '" data-ver="' + esc(shortVer(s.tag)) + '"' + (mode.active ? '' : ' disabled'), I.retry, 'Redeploy ' + shortVer(s.tag), 'Install the running release again');
   }
   // Roll back: Deploy names the release that was live before this one, or why it may not go back.
   var rbPlan = {};
@@ -1053,14 +1075,23 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     if (!p || p.tag !== s.tag) {
       rbPlan[s.name] = { tag: s.tag };
       getJSON('/api/rollback-plan/' + encodeURIComponent(s.name)).then(function (r) { rbPlan[s.name] = { tag: s.tag, plan: r }; renderAppSheet(); })
-        .catch(function () {});
-      return '';
+        .catch(function () { rbPlan[s.name] = { tag: s.tag, plan: { why: 'Could not check its changes' } }; renderAppSheet(); });
+      p = rbPlan[s.name];
     }
-    if (!p.plan || !p.plan.to) { return ''; }
+    if (!p.plan) { return actRow('data-rollback="' + esc(s.name) + '" disabled', I.back, 'Roll back', 'Checking the release before'); }
+    if (!p.plan.to) { return actRow('data-rollback="' + esc(s.name) + '" disabled', I.back, 'Roll back', p.plan.why || 'No earlier release on record', true); }
     var ver = shortVer(p.plan.to), ok = p.plan.ok && mode.active;
-    return '<button type="button" data-rollback="' + esc(s.name) + '" data-ver="' + esc(ver) + '"' + (ok ? '' : ' disabled') +
-      (p.plan.ok ? '' : ' title="' + esc(p.plan.why || '') + '"') + '>' + I.back + 'Roll back to ' + esc(ver) + '</button>' +
-      (p.plan.ok ? '' : '<span class="why">' + esc(p.plan.why || '') + '</span>');
+    return actRow('data-rollback="' + esc(s.name) + '" data-ver="' + esc(ver) + '"' + (ok ? '' : ' disabled'), I.back, 'Roll back to ' + ver,
+      p.plan.ok ? 'Then new releases wait for you' : p.plan.why || 'Not possible now', !p.plan.ok);
+  }
+  // One action in the app's lists: an icon on a tinted square, what it does, and a line saying more.
+  function actRow(attrs, icon, name, sub, why) {
+    return '<button class="row act" type="button" ' + attrs + '><span class="tile" aria-hidden="true">' + icon + '</span>' +
+      '<span class="main"><span class="name">' + esc(name) + '</span><span class="sub' + (why ? ' whynot' : '') + '">' + esc(sub) + '</span></span>' + I.chev + '</button>';
+  }
+  function linkRow(href, tile, name, sub) {
+    return '<a class="row act" href="' + esc(href) + '" target="_blank" rel="noopener">' + tile +
+      '<span class="main"><span class="name">' + esc(name) + '</span><span class="sub">' + esc(sub) + '</span></span>' + I.out + '</a>';
   }
   function loadAppPushes(name) {
     return getJSON('/api/deploy-metrics?service=' + encodeURIComponent(name) + '&limit=10', { cache: 'no-cache' }).then(function (m) {
@@ -1097,18 +1128,21 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     var act = st.failed ? '<div class="actions"><button class="btn primary" type="button" data-retry="' + esc(s.name) + '"' + (mode.active ? '' : ' disabled') + '>' + I.retry + 'Retry ' + esc(shortVer(s.failed_tag)) + '</button>' + lockedWhy() + '</div>' : installHTML(s);
     var push = pushesHTML(s), hist = '', typ = '';
     if (push) { var cut = push.indexOf('<div class="hist">'); typ = push.slice(0, cut); hist = push.slice(cut).replace('<div class="hist">', '<div class="group hist">'); }
-    var links = (iconURL[s.name] ? '<a href="' + esc(iconURL[s.name].replace(/\/favicon\.svg$/, '/')) + '" target="_blank" rel="noopener">' + I.ext + 'Open app</a>' : '') +
-      (s.repo ? '<a href="https://github.com/' + esc(s.repo) + '/releases" target="_blank" rel="noopener">' + I.ext + 'Releases</a>' : '') + redeployHTML(s) + rollbackHTML(s);
+    // Releases: put one on again, go back one, or see them all on GitHub.
+    var rel = redeployHTML(s) + rollbackHTML(s) + (s.repo ? linkRow('https://github.com/' + s.repo + '/releases', '<span class="tile" aria-hidden="true">' + I.tag + '</span>', 'Releases on GitHub', s.repo) : '');
+    var site = iconURL[s.name] ? iconURL[s.name].replace(/\/favicon\.svg$/, '/') : '';
     return '<div class="top"><span class="apphead">' + iconHTML(s.name) + '<span class="main"><h3 id="appsheet-title">' + esc(label(s.name)) + '</h3><span class="figs">' + chip + '</span></span></span>' +
       '<button class="done" type="button" data-close>Done</button></div><div class="body">' + act +
       '<div class="card">' + facts + typ + '</div>' +
       (hist ? '<div class="section"><h2>Last pushes</h2>' + hist + '</div>' : '') +
+      (rel ? '<div class="section"><h2>Releases</h2><div class="group">' + rel + '</div>' + (mode.active ? '' : lockedWhy()) + '</div>' : '') +
       deploysHTML(s) +
-      (links ? '<div class="links">' + links + '</div>' : '') +
+      (site ? '<div class="group">' + linkRow(site, iconHTML(s.name), 'Open ' + label(s.name), site.replace(/^https?:\/\//, '').replace(/\/$/, '')) + '</div>' : '') +
       (res ? '<div class="kv">' + (res.error ? '<span class="chip red">Stopped part-way</span>' : '<span class="chip grey">Decommissioned</span>') +
         (res.steps && res.steps.length ? '<ol class="steps">' + res.steps.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>' : '') +
         (res.error ? '<span class="fig">' + esc(res.error) + '</span>' : '') + '</div>' : '') +
-      (s.enabled ? '<div class="danger-zone"><button class="btn danger" type="button" data-decom="' + esc(s.name) + '"' + (mode.active ? '' : ' disabled') + '>Decommission…</button>' + lockedWhy() + '</div>' : '') +
+      (s.enabled ? '<div class="danger-zone"><div class="group"><button class="row danger" type="button" data-decom="' + esc(s.name) + '"' + (mode.active ? '' : ' disabled') + '>Decommission ' + esc(label(s.name)) + '…</button></div>' +
+        '<p class="note">Stops it for good. Asks first.</p></div>' : '') +
       '</div>';
   }
   // Whether Deploy installs this app's new releases (saved the moment it is switched), and its deploy settings.
@@ -1118,10 +1152,10 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     var on = s.name in pendingOn ? pendingOn[s.name] : s.enabled;
     var sub = on ? 'Each new release goes on by itself' : s.tag ? 'Paused: keeps running ' + shortVer(s.tag) : 'Off';
     return '<div class="section"><h2>Deploys</h2><div class="group">' +
-      '<div class="set"><span class="main"><span class="label">Install new releases</span><span class="sub">' + esc(sub) + '</span></span>' +
+      '<div class="set act"><span class="tile" aria-hidden="true">' + I.down + '</span><span class="main"><span class="label">Install new releases</span><span class="sub">' + esc(sub) + '</span></span>' +
       toggle('data-appon="' + esc(s.name) + '"' + (mode.active ? '' : ' disabled'), on, 'Install new releases for ' + label(s.name)) + '</div>' +
-      '<button class="row" type="button" data-appedit="' + esc(s.name) + '"><span class="main"><span class="name">Deploy settings</span>' +
-      '<span class="sub">' + esc(s.repo || '') + '</span></span>' + I.chev + '</button></div>' + lockedWhy() + '</div>';
+      '<button class="row act" type="button" data-appedit="' + esc(s.name) + '"><span class="tile" aria-hidden="true">' + I.sliders + '</span><span class="main"><span class="name">Deploy settings</span>' +
+      '<span class="sub">Repository, what it ships, two copies</span></span>' + I.chev + '</button></div>' + lockedWhy() + '</div>';
   }
   // Saves one app's change on its own, on top of what is saved (not of unsaved edits elsewhere in Settings).
   function saveApp(name, change) {
