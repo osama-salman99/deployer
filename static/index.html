@@ -175,6 +175,10 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
 .track > span.bad > i { background:var(--red); width:100%; }
 @media (prefers-reduced-motion: reduce) { .track > span > i { transition:none; } }
 .push .figs { justify-content:space-between; flex-wrap:nowrap; min-height:24px; }
+.push .figs .stop { min-width:0; flex:0 1 auto; color:var(--ink); }
+.push .figs .stop svg { color:var(--red); }
+.push .figs .stop span { overflow:hidden; text-overflow:ellipsis; }
+.push .figs .stop + .when { margin-left:auto; }
 .push .figs .step { display:block; flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; text-align:center; }
 .push.failed { box-shadow:inset 3px 0 0 var(--red), var(--shadow); }
 /* Several pushes on their way read as one list: one card, a hairline between them. */
@@ -182,6 +186,8 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
 .list.stack > .card { background:none; box-shadow:none; border-radius:0; }
 .list.stack > * + * { border-top:1px solid var(--line); }
 .list.stack > .push.failed { box-shadow:inset 3px 0 0 var(--red); }
+.push.failed.cancelled { box-shadow:inset 3px 0 0 var(--amber), var(--shadow); }
+.list.stack > .push.failed.cancelled { box-shadow:inset 3px 0 0 var(--amber); }
 .actions { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
 .why { display:inline-flex; align-items:center; gap:6px; color:var(--faint); font-size:13px; }
 .why svg { width:13px; height:13px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
@@ -735,10 +741,14 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     var st = STAGE[p.stage] || [p.stage, 'grey'], g = progress(p), failed = /failed$/.test(p.stage), open = !!openPush[pushKey(p)];
     var bSeg = failed && p.stage === 'build_failed' ? 'bad' : g.bf >= 1 ? 'done' : '';
     var dSeg = p.stage === 'deploy_failed' ? 'bad' : p.stage === 'live' ? 'done' : '';
-    var chip = p.retrying ? '<span class="chip amber">Retrying</span>' : '<span class="chip ' + st[1] + '">' + esc(st[0]) + '</span>';
+    // A build GitHub cancelled (by hand or by the build watchdog) did not fail: it says so, in amber.
+    var cancelled = p.stage === 'build_failed' && p.conclusion === 'cancelled';
+    var chip = p.retrying ? '<span class="chip amber">Retrying</span>' : cancelled ? '<span class="chip amber">Cancelled</span>' : '<span class="chip ' + st[1] + '">' + esc(st[0]) + '</span>';
     var figs;
     if (failed) {
-      figs = '<span class="fig num">' + I.clock + esc(ago(p.built_at || p.started)) + '</span>';
+      // Where the build stopped, so the reason shows without opening its log.
+      figs = (p.stage === 'build_failed' && p.step ? '<span class="fig stop" title="' + esc(p.step) + '">' + I.bad + '<span>Stopped at ' + esc(p.step) + '</span></span>' : '') +
+        '<span class="fig num when">' + I.clock + esc(ago(p.built_at || p.started)) + '</span>';
     } else {
       var slow = g.total > 1.6 * (g.b + g.d) + 30;
       var step = p.stage === 'building' && p.step ? '<span class="fig step" title="' + esc(p.step) + '">' + esc(p.step) + '</span>' : '';
@@ -752,7 +762,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
         (p.url ? '<a class="btn" href="' + esc(p.url) + '" target="_blank" rel="noopener">' + I.ext + 'Build log</a>' : '') +
         (p.stage === 'deploy_failed' ? lockedWhy() : '') + '</div>';
     }
-    return '<article class="card push' + (failed ? ' failed' : '') + (open ? ' open' : '') + '">' +
+    return '<article class="card push' + (failed ? ' failed' : '') + (cancelled ? ' cancelled' : '') + (open ? ' open' : '') + '">' +
       '<button class="row" type="button" data-push="' + esc(pushKey(p)) + '" aria-expanded="' + open + '" style="padding:0;min-height:0;background:none">' +
       '<span class="main"><span class="head">' + iconHTML(p.name) + '<span class="name">' + esc(label(p.name)) + '</span><span class="ver">' + esc(p.version || shortVer(p.tag)) + '</span>' + chip + '</span>' +
       '<span class="title">' + esc(p.title) + '</span></span></button>' +

@@ -31,7 +31,11 @@ type Pipeline struct {
 	// Stage is queued / building / releasing / waiting (released, deploy not
 	// started) / deploying / live / build_failed / deploy_failed.
 	Stage string `json:"stage"`
-	Step  string `json:"step,omitempty"` // the build step running now
+	// Step is the build step running now; for a failed build, the step it stopped at.
+	Step string `json:"step,omitempty"`
+	// Conclusion is GitHub's word for a finished build that did not succeed:
+	// failure, cancelled, timed_out.
+	Conclusion string `json:"conclusion,omitempty"`
 	Tag   string `json:"tag,omitempty"`  // the release, once it exists
 	// Version is the release number this push gets, "v43": its tag's while it has
 	// one, else the next free number, worked out the way the release step picks it.
@@ -87,6 +91,10 @@ type repoBuilds struct {
 	etag string
 	runs []ghRun // newest first
 	step string  // the running step of runs[0], while it runs
+	// failedRun and failedStep: the step runs[0] stopped at when it failed. A
+	// finished run never changes, so it is asked about once.
+	failedRun  int64
+	failedStep string
 	// buildStarted is when runs[0]'s build job started, while it runs (0 while
 	// it still waits for a runner).
 	buildStarted int64
@@ -182,9 +190,15 @@ func refreshBuilds(repo string) {
 		runs = rb.runs
 	}
 	known, knownStart := rb.jobSec, rb.jobStart
+	failedRun, failed := rb.failedRun, rb.failedStep
 	buildsMu.Unlock()
 	if len(runs) > 0 && runs[0].Status != "completed" {
 		step, started = currentStep(repo, runs[0].ID)
+	}
+	if len(runs) > 0 && runs[0].Status == "completed" && (runs[0].Conclusion == "failure" || runs[0].Conclusion == "timed_out") && failedRun != runs[0].ID {
+		if f, ok := failedStep(repo, runs[0].ID); ok {
+			failedRun, failed = runs[0].ID, f
+		}
 	}
 	// A finished run's job time never changes, so each run is asked about once.
 	jobSec, jobStart := map[int64]float64{}, map[int64]int64{}
@@ -205,6 +219,7 @@ func refreshBuilds(repo string) {
 		rb.etag, rb.runs = newEtag, runs
 	}
 	rb.step, rb.buildStarted, rb.jobSec, rb.jobStart = step, started, jobSec, jobStart
+	rb.failedRun, rb.failedStep = failedRun, failed
 }
 
 type ghJobs struct {
@@ -213,8 +228,9 @@ type ghJobs struct {
 		StartedAt   string `json:"started_at"`
 		CompletedAt string `json:"completed_at"`
 		Steps       []struct {
-			Name   string `json:"name"`
-			Status string `json:"status"`
+			Name       string `json:"name"`
+			Status     string `json:"status"`
+			Conclusion string `json:"conclusion"`
 		} `json:"steps"`
 	} `json:"jobs"`
 }
@@ -310,6 +326,23 @@ func currentStep(repo string, run int64) (string, int64) {
 	return "", started
 }
 
+// failedStep names the first step a failed build stopped at ("" when GitHub
+// names none), so the page can say why without opening the log.
+func failedStep(repo string, run int64) (string, bool) {
+	body, ok := runJobs(repo, run)
+	if !ok {
+		return "", false
+	}
+	for _, j := range body.Jobs {
+		for _, st := range j.Steps {
+			if st.Conclusion == "failure" || st.Conclusion == "timed_out" {
+				return strings.TrimPrefix(st.Name, "Run "), true
+			}
+		}
+	}
+	return "", true
+}
+
 // ghGet fetches url into out. With an etag it asks only for changes, and
 // reports changed=false (out untouched) when there are none.
 func ghGet(url, etag string, out any) (string, bool, error) {
@@ -403,7 +436,10 @@ func pipelineFor(name string, rb repoBuilds, ds deployState, now int64) (Pipelin
 			p.Stage = "releasing"
 		}
 	case r.Conclusion != "success":
-		p.Stage, p.Step = "build_failed", r.Conclusion
+		p.Stage, p.Conclusion = "build_failed", r.Conclusion
+		if r.ID == rb.failedRun {
+			p.Step = rb.failedStep
+		}
 		p.BuiltAt = ghTime(r.UpdatedAt)
 		if now-p.BuiltAt > int64(showFailedFor.Seconds()) {
 			return p, false
