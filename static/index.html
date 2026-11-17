@@ -204,6 +204,8 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
 .more[hidden] { display:none; }
 /* While a push slides shut it keeps its opened look (details and whole title); the box around it clips. */
 .closing > .more[hidden] { display:flex; }
+.keys[hidden] { display:none; }
+.closing > .keys[hidden] { display:block; }
 .closing > .row .sub { white-space:normal; overflow:visible; }
 .sliding { overflow:hidden; }
 .more .body { font-size:15px; color:var(--soft); display:flex; flex-direction:column; gap:8px; overflow-wrap:anywhere; }
@@ -788,13 +790,16 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     var before = pushBox(k), h0 = before ? before.offsetHeight : 0;
     openPush[k] = !openPush[k];
     if (tab === 'apps') { renderApps(); } else { renderActivity(); }
-    var el = pushBox(k);
+    slide(pushBox(k), h0, openPush[k]);
+  }
+  // Slides a box from the height it had (h0) to its new one; one shutting keeps its opened look until the end.
+  function slide(el, h0, opening) {
     if (!el || !h0 || calmMotion.matches || !el.animate) { return; }
     var h1 = el.offsetHeight;
-    if (!openPush[k]) { el.classList.add('closing'); }
+    if (!opening) { el.classList.add('closing'); }
     if (h1 === h0) { el.classList.remove('closing'); return; }
     el.classList.add('sliding');
-    var a = el.animate([{ height: h0 + 'px' }, { height: h1 + 'px' }], { duration: openPush[k] ? 260 : 220, easing: EASE, fill: 'forwards' });
+    var a = el.animate([{ height: h0 + 'px' }, { height: h1 + 'px' }], { duration: opening ? 260 : 220, easing: EASE, fill: 'forwards' });
     a.onfinish = a.oncancel = function () { el.classList.remove('closing', 'sliding'); a.onfinish = a.oncancel = null; a.cancel(); };
   }
   // Nothing on its way: say whether every app is live, how many there are, and when the last push landed.
@@ -1215,7 +1220,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       '<div class="section"><h2>GitHub</h2><div class="group' + (keysOpen ? ' open' : '') + '">' +
       '<button class="row" type="button" data-keys aria-expanded="' + keysOpen + '"><span class="main"><span class="name">Token and webhook secret</span>' +
       '<span class="sub">' + (draft.github_token && draft.webhook_secret ? 'Both set' : !draft.github_token && !draft.webhook_secret ? 'Neither set' : (draft.github_token ? 'Webhook secret' : 'Token') + ' not set') + '</span></span>' + I.chev + '</button>' +
-      (keysOpen ? secretField('github_token', 'Token', draft.github_token || '') + secretField('webhook_secret', 'Webhook secret', draft.webhook_secret || '') : '') + '</div></div>' +
+      '<div class="keys"' + (keysOpen ? '' : ' hidden') + '>' + secretField('github_token', 'Token', draft.github_token || '') + secretField('webhook_secret', 'Webhook secret', draft.webhook_secret || '') + '</div></div></div>' +
       '<div class="section"><h2>Apps</h2><div class="group">' + svcs +
       '<button class="row addrow" type="button" data-add>' + I.plus + 'Add app</button></div>' +
       '<p class="note">Pause an app or change how it deploys from its page on the Apps tab.</p></div>';
@@ -1244,7 +1249,11 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     updateSavebar();
   });
   $('settings').addEventListener('click', function (e) {
-    if (e.target.closest('[data-keys]')) { keysOpen = !keysOpen; if (!keysOpen) { reveal = {}; } renderSettings(); return; }
+    if (e.target.closest('[data-keys]')) {
+      var g0 = e.target.closest('.group'), kh = g0 ? g0.offsetHeight : 0;
+      keysOpen = !keysOpen; if (!keysOpen) { reveal = {}; } renderSettings();
+      var kb = document.querySelector('#settings [data-keys]'); slide(kb && kb.parentElement, kh, keysOpen); return;
+    }
     var r = e.target.closest('[data-reveal]');
     if (r) { reveal[r.dataset.reveal] = !reveal[r.dataset.reveal]; renderSettings(); return; }
     var ed = e.target.closest('[data-edit]');
