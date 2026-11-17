@@ -877,13 +877,8 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   function pct(a, q) { if (!a.length) { return 0; } var s = a.slice().sort(function (x, y) { return x - y; }); return s[Math.min(s.length - 1, Math.floor(s.length * q))]; }
   function recentRow(r, inApp, at) {
     var ok = r.outcome === 'live', key = r.key, open = !!openPush[key];
-    var parts = (r.queue || 0) + (r.build || 0) + (r.deploy || 0);
-    var split = parts > 0 ? '<div class="split" aria-hidden="true">' +
-      (r.queue ? '<i style="flex:' + r.queue + ';background:var(--faint);opacity:.5"></i>' : '') +
-      (r.build ? '<i style="flex:' + r.build + ';background:var(--blue)"></i>' : '') +
-      (r.deploy ? '<i style="flex:' + r.deploy + ';background:var(--green)"></i>' : '') + '</div>' +
-      '<div class="figs">' + (r.total ? '<span class="fig num">' + I.timer + dur(r.total) + ' in all</span>' : '') + (r.queue ? '<span class="fig num">' + I.clock + 'waited ' + dur(r.queue) + '</span>' : '') +
-      (r.build ? '<span class="fig num">built in ' + dur(r.build) + '</span>' : '') + (r.deploy ? '<span class="fig num">deployed in ' + dur(r.deploy) + '</span>' : '') + '</div>' : '';
+    // Its time as the same bar the app's card and the day's timeline use.
+    var split = r.total ? timeBar(r.total, Math.max(0, r.total - (r.build || 0) - (r.deploy || 0)), r.build || 0, r.deploy || 0, slowestApp(), 'push') : '';
     var link = r.url ? r.url : r.repo && r.sha ? 'https://github.com/' + r.repo + '/commit/' + r.sha : '';
     return '<div class="' + (open ? 'open' : '') + '">' +
       '<button class="row p" type="button" data-push="' + esc(key) + '" aria-expanded="' + open + '">' +
@@ -998,10 +993,14 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       var at = p.live_at || p.started;
       if (p.stage !== 'live' || !inDay(at)) { return; }
       seen[p.name + '@' + p.sha] = true;
-      rows.push({ key: pushKey(p), name: p.name, version: p.version || shortVer(p.tag), title: p.title, body: p.body, by: p.by, url: p.url,
+      var r = { key: pushKey(p), name: p.name, version: p.version || shortVer(p.tag), title: p.title, body: p.body, by: p.by, url: p.url,
         at: at, outcome: 'live', total: p.live_at && p.started ? p.live_at - p.started : 0,
         build: p.built_at && p.build_started ? p.built_at - p.build_started : 0, deploy: p.live_at && p.deploy_since ? p.live_at - p.deploy_since : 0,
-        queue: p.build_started && p.started ? p.build_started - p.started : 0, sha: p.sha });
+        queue: p.build_started && p.started ? p.build_started - p.started : 0, sha: p.sha };
+      // A push that just went live has no build and install times of its own yet; its record (once written) has them.
+      var m = (metrics || []).filter(function (x) { return x.service === p.name && x.sha === p.sha && x.outcome === 'live'; })[0];
+      if (m) { r.total = m.total_sec || r.total; r.build = m.build_sec || 0; r.deploy = m.deploy_sec || 0; r.queue = m.queue_sec || 0; }
+      rows.push(r);
     });
     var all = metrics || [], whole = all.length < METRICS_LIMIT, oldest = all.length ? all[all.length - 1].at : Infinity;
     var src = whole || from >= oldest ? all : dayFetched[from];
@@ -1046,7 +1045,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       '<span class="nm"><b>' + esc(label(r.name)) + '</b><span class="v num">' + esc(r.version) + '</span>' +
       (ok ? '' : '<span class="chip red">' + esc(what) + '</span>') + '</span></button>' +
       '<div class="more"' + (open ? '' : ' hidden') + '>' + '<p class="msg">' + esc(r.title) + '</p>' +
-      (r.total ? '<div class="figs"><span class="fig num">' + I.timer + 'live in ' + dur(r.total) + '</span></div>' : '') +
+      (r.total ? timeBar(r.total, Math.max(0, r.total - (r.build || 0) - (r.deploy || 0)), r.build || 0, r.deploy || 0, slowestApp(), 'push') : '') +
       (link ? '<div class="links"><a href="' + esc(link) + '" target="_blank" rel="noopener">' + I.ext + (r.url ? (ok ? 'Build on GitHub' : 'Build log') : 'Commit on GitHub') + '</a></div>' : '') +
       '</div></div>';
   }
@@ -1171,21 +1170,29 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     Object.keys(by).forEach(function (n) { var t = typicalOf(by[n]); if (t && t.total > top.total) { top = { total: t.total, name: n }; } });
     return top;
   }
+  // A push's time as a bar on the scale of the slowest app's usual push (waiting grey, building blue, installing green),
+  // then one line: the whole time first, then what the two colours are. The app's card shows its usual push this way,
+  // an opened push on the day's timeline its own.
+  function timeBar(total, w, b, d, top, kind) {
+    var width = Math.max(8, Math.min(100, total / Math.max(top.total, total) * 100));
+    var what = kind === 'usual' ? 'Its usual push, from push to live' : 'From push to live';
+    if (!b && !d) { w = 0; }   // only the whole time is known: one plain bar, no colours to explain
+    return '<div class="typ"><div class="scale" aria-hidden="true" title="Against the slowest app, ' + esc(label(top.name)) + ' at ' + dur(top.total) + '">' +
+      '<div class="split" style="width:' + width.toFixed(1) + '%">' +
+      (w ? '<i style="flex:' + w + ';background:var(--faint);opacity:.5"></i>' : '') +
+      (b ? '<i style="flex:' + b + ';background:var(--blue)"></i>' : '') +
+      (d ? '<i style="flex:' + d + ';background:var(--green)"></i>' : '') +
+      (!b && !d ? '<i style="flex:1;background:var(--soft);opacity:.45"></i>' : '') + '</div></div>' +
+      '<div class="figs typfigs"><span class="fig num total" title="' + what + (w >= 5 ? ', waiting ' + dur(w) + ' of it' : '') + '">' + (kind === 'usual' ? '~' : '') + dur(total) + '</span>' +
+      (b ? '<span class="fig num key"><i class="sw" style="background:var(--blue)"></i>build ' + dur(b) + '</span>' : '') +
+      (d ? '<span class="fig num' + (b ? '' : ' key') + '"><i class="sw" style="background:var(--green)"></i>deploy ' + dur(d) + '</span>' : '') + '</div></div>';
+  }
   function pushesHTML(s) {
     var list = appPushes[s.name] || (metrics || []).filter(function (m) { return m.service === s.name; }).slice(0, 10);
     if (!list.length) { return ''; }
     var t = typicalOf(list), top = slowestApp(), html = '';
     if (t) {
-      var w = Math.max(8, Math.min(100, t.total / Math.max(top.total, t.total) * 100));
-      html = '<div class="typ"><div class="scale" aria-hidden="true" title="Against the slowest app, ' + esc(top.name) + ' at ' + dur(top.total) + '">' +
-        '<div class="split" style="width:' + w.toFixed(1) + '%">' +
-        (t.w ? '<i style="flex:' + t.w + ';background:var(--faint);opacity:.5"></i>' : '') +
-        (t.b ? '<i style="flex:' + t.b + ';background:var(--blue)"></i>' : '') +
-        (t.d ? '<i style="flex:' + t.d + ';background:var(--green)"></i>' : '') + '</div></div>' +
-        // Under the bar: the whole usual push, then what its two colours are.
-        '<div class="figs typfigs"><span class="fig num total" title="Its usual push, from push to live' + (t.w >= 5 ? ', waiting ' + dur(t.w) + ' of it' : '') + '">~' + dur(t.total) + '</span>' +
-        '<span class="fig num key"><i class="sw" style="background:var(--blue)"></i>build ' + dur(t.b) + '</span>' +
-        '<span class="fig num"><i class="sw" style="background:var(--green)"></i>deploy ' + dur(t.d) + '</span></div></div>';
+      html = timeBar(t.total, t.w, t.b, t.d, top, 'usual');
     }
     return html + '<div class="hist">' + list.slice(0, 5).map(function (m) { return recentRow(metricRow(m, 'a:'), true); }).join('') + '</div>';
   }
