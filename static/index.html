@@ -210,10 +210,11 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
 .sliding { overflow:hidden; }
 .more .body { font-size:15px; color:var(--soft); display:flex; flex-direction:column; gap:8px; overflow-wrap:anywhere; }
 .links { display:flex; flex-wrap:wrap; gap:8px; }
-.links a { display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:0 14px; border-radius:999px; background:var(--panel-2);
-  font-size:15px; font-weight:600; text-decoration:none; transition:filter .1s; }
-@media (hover: hover) and (pointer: fine) { .links a:hover { filter:brightness(1.06); } }
-.links a:active { filter:brightness(.9); transition-duration:60ms; }
+.links a, .links button { display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:0 14px; border-radius:999px; background:var(--panel-2);
+  border:0; color:inherit; font:inherit; font-size:15px; font-weight:600; text-decoration:none; cursor:pointer; transition:filter .1s; }
+@media (hover: hover) and (pointer: fine) { .links a:hover, .links button:not([disabled]):hover { filter:brightness(1.06); } }
+.links a:active, .links button:not([disabled]):active { filter:brightness(.9); transition-duration:60ms; }
+.links button[disabled] { opacity:.45; cursor:default; }
 .links svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
 .steps { font-size:15px; color:var(--soft); padding-left:20px; display:flex; flex-direction:column; gap:4px; }
 .split { display:flex; height:6px; gap:2px; }
@@ -1012,9 +1013,13 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   function installHTML(s) {
     if (!s.enabled || s.failed || s.deploying) { return ''; }
     var behind = s.latest && (!s.tag || !s.up_to_date);
-    var btn = behind ? '<button class="btn primary" type="button" data-retry="' + esc(s.name) + '" data-install="' + esc(shortVer(s.latest)) + '"' + (mode.active ? '' : ' disabled') + '>' + I.plus + 'Install ' + esc(shortVer(s.latest)) + '</button>'
-      : s.tag ? '<button class="btn" type="button" data-redeploy="' + esc(s.name) + '" data-ver="' + esc(shortVer(s.tag)) + '"' + (mode.active ? '' : ' disabled') + '>' + I.retry + 'Redeploy ' + esc(shortVer(s.tag)) + '</button>' : '';
-    return btn ? '<div class="actions">' + btn + lockedWhy() + '</div>' : '';
+    if (!(s.latest && (!s.tag || !s.up_to_date))) { return ''; }
+    return '<div class="actions"><button class="btn primary" type="button" data-retry="' + esc(s.name) + '" data-install="' + esc(shortVer(s.latest)) + '"' + (mode.active ? '' : ' disabled') + '>' + I.plus + 'Install ' + esc(shortVer(s.latest)) + '</button>' + lockedWhy() + '</div>';
+  }
+  // Putting the running version on again is rarely needed, so it sits with the app's other links, not up top.
+  function redeployHTML(s) {
+    if (!s.enabled || s.failed || s.deploying || !s.tag || installHTML(s)) { return ''; }
+    return '<button type="button" data-redeploy="' + esc(s.name) + '" data-ver="' + esc(shortVer(s.tag)) + '"' + (mode.active ? '' : ' disabled') + '>' + I.retry + 'Redeploy ' + esc(shortVer(s.tag)) + '</button>';
   }
   function loadAppPushes(name) {
     return getJSON('/api/deploy-metrics?service=' + encodeURIComponent(name) + '&limit=10', { cache: 'no-cache' }).then(function (m) {
@@ -1050,7 +1055,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     var push = pushesHTML(s), hist = '', typ = '';
     if (push) { var cut = push.indexOf('<div class="hist">'); typ = push.slice(0, cut); hist = push.slice(cut).replace('<div class="hist">', '<div class="group hist">'); }
     var links = (iconURL[s.name] ? '<a href="' + esc(iconURL[s.name].replace(/\/favicon\.svg$/, '/')) + '" target="_blank" rel="noopener">' + I.ext + 'Open app</a>' : '') +
-      (s.repo ? '<a href="https://github.com/' + esc(s.repo) + '/releases" target="_blank" rel="noopener">' + I.ext + 'Releases</a>' : '');
+      (s.repo ? '<a href="https://github.com/' + esc(s.repo) + '/releases" target="_blank" rel="noopener">' + I.ext + 'Releases</a>' : '') + redeployHTML(s);
     return '<div class="top"><span class="apphead">' + iconHTML(s.name) + '<span class="main"><h3 id="appsheet-title">' + esc(label(s.name)) + '</h3><span class="figs">' + chip + '</span></span></span>' +
       '<button class="done" type="button" data-close>Done</button></div><div class="body">' + act +
       '<div class="card">' + facts + typ + '</div>' +
