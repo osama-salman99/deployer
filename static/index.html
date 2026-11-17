@@ -129,22 +129,17 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
 .row[data-push] > .okmark, .row[data-push] > .badmark { margin-top:.5px; }
 .row[data-push] .t1 { align-items:baseline; }
 .row[data-push] > .chev { position:relative; top:1px; }
-/* A recent push's title runs under its time, up to the chevron, instead of stopping where the time starts. */
-.row.p { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; column-gap:12px; row-gap:2px; }
+/* A push row is one line: icon, app and version, when, chevron, centred on a 36 px first line. Opened, its commit
+   message shows below in full and nothing on that first line moves; the time sits in the title's line so they share a baseline. */
+.row.p { display:grid; grid-template-columns:auto minmax(0,1fr) auto; grid-template-rows:minmax(36px,auto) auto; column-gap:12px; row-gap:0; }
 .row.p > .main { display:contents; }
-.row.p > :first-child { grid-row:1 / span 2; }
 .row.p .t1 { grid-column:2; grid-row:1; }
-.row.p .sub { grid-column:2 / 4; grid-row:2; }
-.row.p > .fig { grid-column:3; grid-row:1; }
-.row.p > .chev { grid-column:4; grid-row:1; }
-/* A closed push is one line (app, version, when); its commit message shows only once opened, in full. */
-.row.p .sub { display:none; }
-.row.p { row-gap:0; }
-.row.p > :first-child { grid-row:1; }
-:not(.open):not(.closing) > .row.p > *, :not(.open):not(.closing) > .row.p > .main > * { align-self:center; }
-:not(.open):not(.closing) > .row.p > .chev { top:0; }
+.row.p .t1 > .when { margin-left:auto; padding-left:4px; flex:none; }
+.row.p .sub { grid-column:2; grid-row:2; display:none; }
+.row.p > .chev { grid-column:3; }
+.row.p[data-push] > *, .row.p[data-push] > .main > .t1 { grid-row:1; align-self:center; margin-top:0; }
+.row.p[data-push] > .chev { top:0; }
 .open > .row.p, .closing > .row.p { row-gap:2px; }
-.open > .row.p > :first-child, .closing > .row.p > :first-child { grid-row:1 / span 2; }
 .open > .row .sub, .closing > .row .sub { display:block; white-space:normal; overflow:visible; }
 .chev { width:8px; height:14px; flex:none; fill:none; stroke:var(--faint); stroke-width:2; stroke-linecap:round; stroke-linejoin:round; transition:transform .2s ease-out; }
 .open > .row .chev { transform:rotate(90deg); }
@@ -776,9 +771,9 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       (!inApp ? iconHTML(r.name) : ok ? '<span class="okmark" title="Went live">' + I.ok + '</span>' : '<span class="badmark" title="' + esc(STAGE[r.outcome] ? STAGE[r.outcome][0] : 'Failed') + '">' + I.bad + '</span>') +
       '<span class="main"><span class="t1">' + (inApp ? (r.version ? '<span class="name num">' + esc(r.version) + '</span>' : '') :
         '<span class="name">' + esc(label(r.name)) + '</span><span class="ver">' + esc(r.version) + '</span>') +
-        (ok ? '' : '<span class="chip red">' + esc(STAGE[r.outcome] ? STAGE[r.outcome][0] : 'Failed') + '</span>') + '</span>' +
-      '<span class="sub">' + esc(r.title) + '</span></span>' +
-      '<span class="fig num">' + esc(ago(r.at)) + '</span>' + I.chev + '</button>' +
+        (ok ? '' : '<span class="chip red">' + esc(STAGE[r.outcome] ? STAGE[r.outcome][0] : 'Failed') + '</span>') +
+        '<span class="fig num when">' + esc(ago(r.at)) + '</span></span>' +
+      '<span class="sub">' + esc(r.title) + '</span></span>' + I.chev + '</button>' +
       '<div class="more"' + (open ? '' : ' hidden') + '>' + (r.body ? bodyHTML(r) : '') + split +
       (r.by ? '<div class="figs"><span class="fig">' + I.person + esc(r.by) + '</span></div>' : '') +
       (link ? '<div class="links"><a href="' + esc(link) + '" target="_blank" rel="noopener">' + I.ext + (r.url ? (ok ? 'Build on GitHub' : 'Build log') : 'Commit on GitHub') + '</a></div>' : '') +
