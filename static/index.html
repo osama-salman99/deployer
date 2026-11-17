@@ -507,9 +507,13 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     var d = now() - t;
     if (d < 45) { return 'just now'; }
     if (d < 90 * 60) { return Math.max(1, Math.round(d / 60)) + ' min ago'; }
-    if (d < 24 * 3600) { return Math.round(d / 3600) + ' h ago'; }
-    if (d < 48 * 3600) { return 'yesterday'; }
-    return new Date(t * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    // Past an hour and a half, the clock time says more than "3 h ago" or a bare "yesterday": today it stands alone,
+    // then "yesterday 21:14", then the weekday for the rest of the week, then the date.
+    var at = new Date(t * 1000), hm = at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }), days = Math.round((dayStart(now()) - dayStart(t)) / 86400);
+    if (days <= 0) { return hm; }
+    if (days === 1) { return 'yesterday ' + hm; }
+    if (days < 7) { return at.toLocaleDateString(undefined, { weekday: 'short' }) + ' ' + hm; }
+    return at.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
   }
   function shortVer(tag) { return tag ? String(tag).split('-')[0] : ''; }
   // Each app by the name its home-screen icon carries, the same as Health's and the launcher's.
