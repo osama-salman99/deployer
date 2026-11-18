@@ -213,7 +213,7 @@ func TestOthersGetOnlyWhatTheyHold(t *testing.T) {
 	}{
 		{"viewer", viewer, "GET", "/apps", 200},
 		{"viewer", viewer, "GET", "/api/status", 200},
-		{"viewer", viewer, "GET", "/api/config", 403}, // holds the GitHub token
+		{"viewer", viewer, "GET", "/api/config", 403}, // the whole deploy setup (secrets masked)
 		{"viewer", viewer, "PUT", "/api/config", 403},
 		{"viewer", viewer, "POST", "/api/redeploy/nothing-by-this-name", 403},
 		{"viewer", viewer, "POST", "/api/decommission/nothing-by-this-name", 403},

@@ -19,7 +19,7 @@ func HandleConfig(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(Stored())
+		json.NewEncoder(w).Encode(maskSecrets(Stored()))
 
 	case http.MethodPut:
 		// Defense-in-depth: a PUT with a JSON body already forces a CORS preflight
@@ -38,6 +38,7 @@ func HandleConfig(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		prev := Stored()
+		keepMaskedSecrets(&prev, &c)
 		if err := checkCopies(&prev, &c); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
@@ -51,6 +52,31 @@ func HandleConfig(w http.ResponseWriter, r *http.Request) {
 
 	default:
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	}
+}
+
+// secretMask stands in for a saved token or webhook secret in what the settings
+// page receives: the browser only needs to know one is set, never its value.
+const secretMask = "(saved, hidden)"
+
+func maskSecrets(c Config) Config {
+	if c.GitHubToken != "" {
+		c.GitHubToken = secretMask
+	}
+	if c.WebhookSecret != "" {
+		c.WebhookSecret = secretMask
+	}
+	return c
+}
+
+// keepMaskedSecrets puts the saved values back where the page sent the mask
+// unchanged; a typed value replaces the secret and an emptied field clears it.
+func keepMaskedSecrets(prev, next *Config) {
+	if next.GitHubToken == secretMask {
+		next.GitHubToken = prev.GitHubToken
+	}
+	if next.WebhookSecret == secretMask {
+		next.WebhookSecret = prev.WebhookSecret
 	}
 }
 
