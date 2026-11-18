@@ -233,6 +233,8 @@ main { max-width:720px; margin:0 auto; padding:4px 16px calc(120px + env(safe-ar
 @media (hover: hover) and (pointer: fine) { .links a:hover, .links button:not([disabled]):hover { filter:brightness(1.06); } }
 .links a:active, .links button:not([disabled]):active { filter:brightness(.9); transition-duration:60ms; }
 .links button[disabled] { opacity:.45; cursor:default; }
+.links .appicon { width:24px; height:24px; border-radius:7px; margin-left:-6px; }
+.links .appicon img { width:20px; height:20px; }
 .links .why { flex-basis:100%; color:var(--soft); font-size:13px; padding:0 4px; }
 .links svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
 .steps { font-size:15px; color:var(--soft); padding-left:20px; display:flex; flex-direction:column; gap:4px; }
@@ -1044,8 +1046,20 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       (ok ? '' : '<span class="chip red">' + esc(what) + '</span>') + '</span></button>' +
       '<div class="more"' + (open ? '' : ' hidden') + '>' + '<p class="msg">' + esc(r.title) + '</p>' +
       (r.total ? timeBar(r.total, Math.max(0, r.total - (r.build || 0) - (r.deploy || 0)), r.build || 0, r.deploy || 0, slowestApp(), 'push') : '') +
-      (link ? '<div class="links"><a href="' + esc(link) + '" target="_blank" rel="noopener">' + I.ext + (r.url ? (ok ? 'Build on GitHub' : 'Build log') : 'Commit on GitHub') + '</a></div>' : '') +
-      '</div></div>';
+      pushLinks(r, link, open) + '</div></div>';
+  }
+  // Under an opened push: its build or commit, and when it is the app's running release, rolling back to the one
+  // before (the same confirm as on the app's page) and the app's page itself. Only an opened push asks GitHub about it.
+  function pushLinks(r, link, open) {
+    var s = (status || []).filter(function (x) { return x.name === r.name; })[0], out = '', why = '';
+    if (link) { out += '<a href="' + esc(link) + '" target="_blank" rel="noopener">' + I.ext + (r.url ? (r.outcome === 'live' ? 'Build on GitHub' : 'Build log') : 'Commit on GitHub') + '</a>'; }
+    if (open && s && r.outcome === 'live' && s.enabled && !s.deploying && s.tag && shortVer(s.tag) === r.version && r.name !== 'deploy') {
+      var p = planFor(s), ver = p.plan && p.plan.to ? shortVer(p.plan.to) : '', ok = ver && p.plan.ok && mode.active;
+      out += '<button type="button" data-rollback="' + esc(r.name) + '"' + (ver ? ' data-ver="' + esc(ver) + '"' : '') + (ok ? '' : ' disabled') + '>' + I.back + 'Roll back' + (ver ? ' to ' + esc(ver) : '') + '</button>';
+      if (p.plan && !p.plan.ok) { why = p.plan.why || 'No earlier release on record'; }
+    }
+    out += '<button type="button" data-goto="' + esc(r.name) + '">' + iconHTML(r.name) + esc(label(r.name)) + '</button>';
+    return '<div class="links">' + out + (why ? '<span class="why">' + esc(why) + '</span>' : '') + '</div>';
   }
   // An app pushed more than once that day: one stop with its newest version and how many; opened, every push of
   // the day, newest first, its version and time over its message.
@@ -1062,7 +1076,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
         return '<li><span class="h"><b class="num">' + esc(r.version) + '</b><span class="t num">' + esc(clock(r.at)) + '</span>' +
           (ok ? '' : '<span class="chip red">' + esc(STAGE[r.outcome] ? STAGE[r.outcome][0] : 'Failed') + '</span>') + link + '</span>' +
           (r.title ? '<p>' + esc(r.title) + '</p>' : '') + '</li>';
-      }).join('') + '</ul></div></div>' };
+      }).join('') + '</ul>' + pushLinks(g[0], '', open) + '</div></div>' };
   }
   function renderDay() {
     var sec = $('s-recent');
@@ -1223,15 +1237,20 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   }
   // Roll back: Deploy names the release that was live before this one, or why it may not go back.
   var rbPlan = {};
-  function rollbackHTML(s) {
-    if (!s.enabled || s.deploying || !s.tag) { return ''; }
+  // Asked once per running release, when something first shows it; the answer redraws whatever asked.
+  function planFor(s) {
     var p = rbPlan[s.name];
     if (!p || p.tag !== s.tag) {
+      var done = function (plan) { rbPlan[s.name] = { tag: s.tag, plan: plan }; renderAppSheet(); if (tab === 'activity') { renderActivity(); } };
       rbPlan[s.name] = { tag: s.tag };
-      getJSON('/api/rollback-plan/' + encodeURIComponent(s.name)).then(function (r) { rbPlan[s.name] = { tag: s.tag, plan: r }; renderAppSheet(); })
-        .catch(function () { rbPlan[s.name] = { tag: s.tag, plan: { why: 'Could not check its changes' } }; renderAppSheet(); });
+      getJSON('/api/rollback-plan/' + encodeURIComponent(s.name)).then(done).catch(function () { done({ why: 'Could not check its changes' }); });
       p = rbPlan[s.name];
     }
+    return p;
+  }
+  function rollbackHTML(s) {
+    if (!s.enabled || s.deploying || !s.tag) { return ''; }
+    var p = planFor(s);
     if (!p.plan) { return actRow('data-rollback="' + esc(s.name) + '" disabled', I.back, 'Roll back', 'Checking the release before'); }
     if (!p.plan.to) { return actRow('data-rollback="' + esc(s.name) + '" disabled', I.back, 'Roll back', p.plan.why || 'No earlier release on record', true); }
     var ver = shortVer(p.plan.to), ok = p.plan.ok && mode.active;
