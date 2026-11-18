@@ -1348,6 +1348,21 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     morph(box, frag('<div id="appsheet-in">' + appSheetHTML(s) + '</div>'));
     box.querySelectorAll('input[type=checkbox]').forEach(function (c) { c.checked = c.hasAttribute('checked'); });
   }
+  // Sheets move as every example.test sheet does (example.test/osmosis-sheet.js): a tall one opens at thumb height,
+  // the handle or the top row drags it, a pull down at the top of its content lowers or closes it, and it glides on
+  // at the finger's speed. Without that script they just slide up and down.
+  function slideIn(el, scrim, close) {
+    requestAnimationFrame(function () { scrim.classList.add('on'); });
+    if (!window.osmosisSheet) { requestAnimationFrame(function () { el.classList.add('on'); }); return; }
+    el.classList.add('on');
+    osmosisSheet(el, { grips: '.grab, .top', close: close }).open();
+  }
+  function slideOut(el, sc, ms) {
+    var gone = function () { el.remove(); sc.remove(); };
+    el.classList.remove('on'); sc.classList.remove('on');
+    if (el.osmosisSheet) { el.osmosisSheet.close(typeof ms === 'number' ? ms : 0, gone); return; }
+    setTimeout(gone, 300);
+  }
   function openAppSheet(name) {
     if (appSheet === name && $('appsheet')) { return; }
     closeAppSheet(true);
@@ -1359,7 +1374,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     document.body.appendChild(scrim); document.body.appendChild(el);
     renderAppSheet();
     address('/apps?app=' + encodeURIComponent(name));
-    requestAnimationFrame(function () { scrim.classList.add('on'); el.classList.add('on'); });
+    slideIn(el, scrim, function (ms) { closeAppSheet(false, ms); });
     scrim.addEventListener('click', function () { closeAppSheet(); });
     el.addEventListener('click', function (e) {
       if (e.target.closest('[data-close]')) { closeAppSheet(); return; }
@@ -1371,14 +1386,13 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     // without a focus ring on Done when the sheet opens from a link.
     el.tabIndex = -1; el.focus({ preventScroll: true });
   }
-  function closeAppSheet(now) {
+  function closeAppSheet(now, ms) {
     var el = $('appsheet'), sc = $('appscrim'), was = appSheet; appSheet = '';
     if (location.search.indexOf('app=') >= 0) { address('/apps'); }
     if (!el) { return; }
     el.id = ''; sc.id = '';
     if (now) { el.remove(); sc.remove(); return; }
-    el.classList.remove('on'); sc.classList.remove('on');
-    setTimeout(function () { el.remove(); sc.remove(); }, 300);
+    slideOut(el, sc, ms);
     var row = document.querySelector('#apps [data-app="' + CSS.escape(was) + '"]'); if (row) { row.focus({ preventScroll: true }); }
   }
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { if ($('sheet')) { closeSheet(); } else if (appSheet) { closeAppSheet(); } } });
@@ -1540,7 +1554,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       '<div class="set"><span class="main"><span class="label">Hand over</span><span class="sub">The new copy takes over the old one\'s work</span></span>' + toggle('data-b="handover"', s.handover, 'Hand over') + '</div>' +
       '<div class="err" id="sheet-err" hidden></div></div>';
     document.body.appendChild(scrim); document.body.appendChild(el);
-    requestAnimationFrame(function () { scrim.classList.add('on'); el.classList.add('on'); });
+    slideIn(el, scrim, closeSheet);
     scrim.addEventListener('click', closeSheet);
     el.addEventListener('click', function (e) {
       if (e.target.closest('[data-cancel]')) { closeSheet(); return; }
@@ -1587,11 +1601,11 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     if (sheet.i >= 0) { draft.services[sheet.i] = s; } else { draft.services.push(s); }
     closeSheet(); renderSettings();
   }
-  function closeSheet() {
+  function closeSheet(ms) {
     var el = $('sheet'), sc = $('scrim'); sheet = null;
     if (!el) { return; }
-    el.classList.remove('on'); sc.classList.remove('on');
-    setTimeout(function () { el.remove(); sc.remove(); }, 300);
+    el.id = ''; sc.id = '';
+    slideOut(el, sc, ms);
   }
 
   // ---------- actions on the page ----------
@@ -1647,7 +1661,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       '<button class="btn primary" type="button" data-yes style="width:100%">' + I.retry + 'Redeploy ' + esc(label(name)) + '</button>' +
       '<button class="btn plain" type="button" data-no style="width:100%">Keep it running</button></div>';
     document.body.appendChild(scrim); document.body.appendChild(el);
-    requestAnimationFrame(function () { scrim.classList.add('on'); el.classList.add('on'); });
+    slideIn(el, scrim, closeSheet);
     scrim.addEventListener('click', closeSheet);
     el.addEventListener('click', function (e) {
       if (e.target.closest('[data-no]')) { closeSheet(); return; }
@@ -1670,7 +1684,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       '<button class="btn primary" type="button" data-yes style="width:100%">' + I.back + 'Roll back to ' + esc(ver) + '</button>' +
       '<button class="btn plain" type="button" data-no style="width:100%">Keep it running</button></div>';
     document.body.appendChild(scrim); document.body.appendChild(el);
-    requestAnimationFrame(function () { scrim.classList.add('on'); el.classList.add('on'); });
+    slideIn(el, scrim, closeSheet);
     scrim.addEventListener('click', closeSheet);
     el.addEventListener('click', function (e) {
       if (e.target.closest('[data-no]')) { closeSheet(); return; }
@@ -1692,7 +1706,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       '<button class="btn danger solid" type="button" data-yes style="width:100%">Decommission ' + esc(label(name)) + '</button>' +
       '<button class="btn plain" type="button" data-no style="width:100%">Keep it</button></div>';
     document.body.appendChild(scrim); document.body.appendChild(el);
-    requestAnimationFrame(function () { scrim.classList.add('on'); el.classList.add('on'); });
+    slideIn(el, scrim, closeSheet);
     scrim.addEventListener('click', closeSheet);
     el.addEventListener('click', function (e) {
       if (e.target.closest('[data-no]')) { closeSheet(); return; }

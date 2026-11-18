@@ -207,7 +207,7 @@ func sendToHealth(title, message, link string) bool {
 // versionBadge goes before </body> of every page: the fleet's version chip, which goes
 // red on a stale tab, and the script that stops a list scrolling while it fits.
 func versionBadge() []byte {
-	const tmpl = `<div id="osmosis-ver">%s</div><script src="https://example.test/osmosis-badge.js"></script><script src="https://example.test/osmosis-fit.js" defer></script>`
+	const tmpl = `<div id="osmosis-ver">%s</div><script src="https://example.test/osmosis-badge.js"></script><script src="https://example.test/osmosis-fit.js" defer></script><script src="https://example.test/osmosis-sheet.js" defer></script>`
 	return []byte(fmt.Sprintf(tmpl, version))
 }
 
