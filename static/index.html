@@ -941,10 +941,11 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     // Apps in trouble outside a push (down, a release waiting, releases out of sight) join the failed pushes,
     // as chips that open the app; an app whose push already failed shows only as that push.
     var issues = (status || []).filter(function (s) {
-      return s.enabled && !s.deploying && !fail.some(function (p) { return p.name === s.name; }) && (appState(s).level >= 2 || s.latest_err);
+      return s.enabled && !s.deploying && !fail.some(function (p) { return p.name === s.name; }) && (appState(s).level >= 2 || s.latest_err || heldBack(s));
     }).sort(function (a, b) { return appState(b).level - appState(a).level || a.name.localeCompare(b.name); }).map(function (s) {
       var st = appState(s), red = st.down || (st.failed && s.failed_permanent);
-      var what = st.down ? 'down' : st.failed ? (s.failed_permanent ? 'failed' : 'retrying') : st.behind ? shortVer(s.latest) + ' waiting' : 'cannot see releases';
+      var what = st.down ? 'down' : st.failed ? (s.failed_permanent ? 'failed' : 'retrying') : st.behind ? shortVer(s.latest) + ' waiting' :
+        heldBack(s) ? 'held at ' + shortVer(s.tag) : 'cannot see releases';
       return { key: s.name, html: '<button class="chip ' + (red ? 'red' : 'amber') + '" type="button" data-goto="' + esc(s.name) + '">' + esc(label(s.name)) + ' ' + esc(what) + '</button>' };
     });
     $('s-fail').hidden = !fail.length && !issues.length;
@@ -1267,6 +1268,8 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     if (!s.up_to_date && s.latest && s.tag) { return { chip: '<span class="chip amber">' + esc(shortVer(s.latest)) + ' waiting</span>', level: 2, behind: true }; }
     return { chip: '<span class="dot" title="Up"></span>', level: 0 };
   }
+  // Rolled back by hand while a newer release waits: it stays that way until someone installs one, so it asks.
+  function heldBack(s) { return appState(s).held && s.latest && !s.up_to_date; }
   function appRow(s) {
     var st = appState(s), when = s.deployed_at ? ago(Date.parse(s.deployed_at) / 1000) : '';
     return '<button class="row" type="button" data-app="' + esc(s.name) + '" aria-haspopup="dialog">' + iconHTML(s.name) +
