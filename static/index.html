@@ -303,16 +303,6 @@ button.hero:active { background:var(--panel-2); transition-duration:60ms; }
 #day-h .cnt .bad { color:var(--red); }
 #recent.loading { opacity:.5; transition:opacity .2s; }
 .row.none { cursor:default; justify-content:center; color:var(--soft); font-size:15px; min-height:56px; }
-/* Pushes of one commit message to several apps (a change made across the fleet) fold into one row,
-   its tile a small grid of their icons, like a folder on the home screen. */
-.appicon.folder { grid-template-columns:repeat(2, 12px); grid-auto-rows:12px; gap:2px; place-content:center; }
-.appicon.folder img { width:12px; height:12px; border-radius:3px; }
-.appicon.folder b { font-size:9px; line-height:12px; text-align:center; color:var(--soft); }
-.fold { gap:8px 14px; }
-.fold .fig { font-size:15px; color:var(--ink); }
-.fold .mini { width:20px; height:20px; flex:none; border-radius:6px; display:grid; place-items:center; background:var(--panel-2); font-size:11px; color:var(--soft); }
-.fold .mini img { width:16px; height:16px; }
-.fold .bad { color:var(--red); }
 
 /* ── Activity: an open page, not a stack of boxes ──
    The verdict sits on the page itself in large type; the week is a row of day bars that pick a day; the day is a
@@ -345,8 +335,18 @@ button.hero:active { background:var(--panel-2); transition-duration:60ms; }
 .tli.bad > .tlrow > .appicon { box-shadow:0 0 0 4px var(--bg), 0 0 0 6px var(--red); }
 .tlrow .nm { flex:1; min-width:0; display:flex; align-items:baseline; gap:8px; margin-left:14px; padding-right:8px; }
 .tlrow .nm b { font-size:17px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.tlrow .v, .fold .v { font-size:14px; color:var(--soft); flex:none; }
-.tlrow .chip { align-self:center; }
+.tlrow .v { font-size:14px; color:var(--soft); flex:none; }
+.tlrow .n { margin-left:auto; font-size:15px; color:var(--soft); flex:none; }
+/* an app's pushes of the day, opened: version and time, the message under them */
+.pl { display:flex; flex-direction:column; gap:12px; margin:0; padding:0; list-style:none; }
+.pl li { display:flex; flex-direction:column; gap:2px; }
+.pl .h { display:flex; align-items:baseline; gap:8px; font-size:15px; }
+.pl .h b { font-weight:600; }
+.pl .h .t { color:var(--soft); }
+.pl .h .chip { align-self:center; }
+.pl .h a { margin-left:auto; display:inline-flex; align-items:center; min-height:44px; margin-block:-12px; color:var(--tint); font-weight:600; }
+.pl p { margin:0; font-size:15px; line-height:1.4; color:var(--soft); overflow-wrap:anywhere; }
+.tlrow .chip { align-self:center; margin-block:-1px; }   /* no taller than the name's line, so the name stays centred on its icon */
 #v-activity .tli > .more { padding:0 8px 16px 109px; gap:10px; }
 .tli .msg { margin:0; font-size:15px; line-height:1.4; color:var(--ink); overflow-wrap:anywhere; }
 .tli .body { color:var(--soft); }
@@ -809,7 +809,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   // ---------- Activity ----------
   var pipes = null, metrics = null, openPush = {};
   // Long lists show their first few rows; a last row opens the rest.
-  var showAll = { recent: false }, FEW = { recent: 8 };
+  var showAll = { recent: false }, FEW = { recent: 15 };
   function moreRow(list, n) {
     // Opened, the list ends in a "Show fewer" pill that stays just above the tab bar while the list is on screen.
     if (showAll[list]) { return { key: 'fewer', html: '<div class="fewer-row"><button class="fewer" type="button" data-more="' + list + '">' + I.up + 'Show fewer</button></div>' }; }
@@ -1025,19 +1025,11 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       .then(function (m) { dayFetched[from] = Array.isArray(m) ? m : []; }).catch(function () { dayFetched[from] = []; })
       .then(function () { dayLoading[from] = false; renderActivity(); });
   }
-  // One commit message pushed to several apps the same day (a change across the fleet) is one row.
-  function folded(rows) {
-    var by = {}, done = {}, out = [];
-    rows.forEach(function (r) { if (r.title) { (by[r.title] = by[r.title] || []).push(r); } });
-    rows.forEach(function (r) {
-      var g = r.title && by[r.title], names = g ? g.map(function (x) { return x.name; }).filter(function (n, k, a) { return a.indexOf(n) === k; }) : [];
-      if (names.length < 2) { out.push({ one: r }); return; }
-      if (!done[r.title]) { done[r.title] = true; out.push({ many: g, names: names }); }
-    });
+  // The day's pushes, one stop per app (newest first): its latest push decides where it sits.
+  function byApp(rows) {
+    var by = {}, out = [];
+    rows.forEach(function (r) { if (!by[r.name]) { by[r.name] = []; out.push(by[r.name]); } by[r.name].push(r); });
     return out;
-  }
-  function mini(name) {
-    return iconURL[name] ? '<img src="' + esc(iconURL[name]) + '" alt="">' : '<b>' + esc(label(name).charAt(0).toUpperCase()) + '</b>';
   }
   // One push on the day's timeline: its time in the gutter, the app's icon strung on the line, then name and
   // version. A tap opens the commit message and where its time went, under the name.
@@ -1055,19 +1047,22 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       (link ? '<div class="links"><a href="' + esc(link) + '" target="_blank" rel="noopener">' + I.ext + (r.url ? (ok ? 'Build on GitHub' : 'Build log') : 'Commit on GitHub') + '</a></div>' : '') +
       '</div></div>';
   }
-  // One commit message pushed to several apps: one stop on the line, its icon a small grid of theirs.
-  function foldRow(f, day) {
-    var g = f.many, key = 'g:' + day + ':' + g[0].title, open = !!openPush[key];
+  // An app pushed more than once that day: one stop with its newest version and how many; opened, every push of
+  // the day, newest first, its version and time over its message.
+  function appDayRow(g, day) {
+    var name = g[0].name, key = 'g:' + day + ':' + name, open = !!openPush[key];
     var bad = g.filter(function (r) { return r.outcome !== 'live'; }).length;
     return { key: key, html: '<div class="tli' + (bad ? ' bad' : '') + (open ? ' open' : '') + '">' +
       '<button class="tlrow" type="button" data-push="' + esc(key) + '" aria-expanded="' + open + '">' +
-      '<span class="tm num">' + esc(clock(g[0].at)) + '</span>' +
-      '<span class="appicon folder" aria-hidden="true">' + f.names.slice(0, 4).map(mini).join('') + '</span>' +
-      '<span class="nm"><b>' + f.names.length + ' apps</b>' + (bad ? '<span class="chip red">' + bad + ' failed</span>' : '') + '</span></button>' +
-      '<div class="more"' + (open ? '' : ' hidden') + '><p class="msg">' + esc(g[0].title) + '</p><div class="figs fold">' + g.map(function (r) {
-        return '<span class="fig"><span class="mini" aria-hidden="true">' + mini(r.name) + '</span>' + esc(label(r.name)) +
-          ' <span class="v num">' + esc(r.version) + '</span>' + (r.outcome !== 'live' ? '<span class="bad" title="Failed">' + I.bad + '</span>' : '') + '</span>';
-      }).join('') + '</div></div></div>' };
+      '<span class="tm num">' + esc(clock(g[0].at)) + '</span>' + iconHTML(name) +
+      '<span class="nm"><b>' + esc(label(name)) + '</b><span class="v num">' + esc(g[0].version) + '</span>' +
+      (bad ? '<span class="chip red">' + bad + ' failed</span>' : '<span class="n num">' + g.length + ' pushes</span>') + '</span></button>' +
+      '<div class="more"' + (open ? '' : ' hidden') + '><ul class="pl">' + g.map(function (r) {
+        var ok = r.outcome === 'live', link = !ok && r.url ? '<a href="' + esc(r.url) + '" target="_blank" rel="noopener">Build log</a>' : '';
+        return '<li><span class="h"><b class="num">' + esc(r.version) + '</b><span class="t num">' + esc(clock(r.at)) + '</span>' +
+          (ok ? '' : '<span class="chip red">' + esc(STAGE[r.outcome] ? STAGE[r.outcome][0] : 'Failed') + '</span>') + link + '</span>' +
+          (r.title ? '<p>' + esc(r.title) + '</p>' : '') + '</li>';
+      }).join('') + '</ul></div></div>' };
   }
   function renderDay() {
     var sec = $('s-recent');
@@ -1089,16 +1084,17 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     if (!rows) { return; }
     var bad = rows.filter(function (r) { return r.outcome !== 'live'; }).length;
     morph($('day-n'), frag('<span class="cnt" id="day-n">' + (rows.length ? '<span class="num">' + (rows.length - bad) + ' live</span>' + (bad ? '<span class="num bad">' + bad + ' failed</span>' : '') : '') + '</span>'));
-    var items = folded(rows).map(function (f) { return f.one ? { key: f.one.key, html: tlRow(f.one) } : foldRow(f, days[sel].at); });
+    var items = byApp(rows).map(function (g) { return g.length === 1 ? { key: g[0].key, html: tlRow(g[0]) } : appDayRow(g, days[sel].at); });
     keyed(box, items.length ? few('recent', items) : [{ key: 'none', html: '<div class="tl-none">Nothing pushed this day</div>' }]);
   }
   // Picking a day swaps the list in one short fade instead of rows sliding in and out one by one.
   function showDay(at) {
     if (at === pickDay) { return; }
     pickDay = at; showAll.recent = false;
-    var box = $('recent');
+    var box = $('recent'), h0 = box.offsetHeight;
     delete box.dataset.filled;
     renderActivity();
+    slide(box, h0, true);   // a longer or shorter day: what lies below glides to its place
     if (!calmMotion.matches && box.animate) { box.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: EASE }); }
   }
   // This week in two figures, the typical push and the failures, each with how it moved against the week before.
