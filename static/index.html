@@ -799,17 +799,19 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   function getJSON(path, opts) { return api(path, opts).then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.json(); }); }
 
   // ---------- who deploys ----------
-  var mode = { active: true, known: false };
+  // The lists wait for the first answer on who deploys (or its failure), so a "Watching" or GitHub-limit
+  // banner never lands above them a moment later and shoves them down, and Retry never shows enabled first.
+  var mode = { active: true, known: false }, modeTried = false;
   var WATCH_WHY = 'Health deploys for now';
   function loadMode() {
     return getJSON('/api/mode').then(function (m) {
-      var was = mode.active;
-      mode = { active: !!m.active, known: true };
+      var was = mode.active, first = !modeTried;
+      mode = { active: !!m.active, known: true }; modeTried = true;
       $('watch').hidden = mode.active;
       ghUntil = (m.github_paused_until || 0) * 1000;
       showGitHubLimit();
-      if (was !== mode.active) { renderAll(); }
-    }).catch(function () {});
+      if (first || was !== mode.active) { renderAll(); }
+    }).catch(function () { if (!modeTried) { modeTried = true; renderAll(); } });
   }
   // GitHub's hourly request limit is used up: Deploy waits for the reset, then carries on by itself.
   var ghUntil = 0, ghTimer = 0;
@@ -994,7 +996,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   }
   function renderActivity() {
     // Waits for the apps' state too (or its failure), so the verdict at the top never changes its words a moment later.
-    if (!pipes || (!status && !statusTried)) { return; }
+    if (!pipes || (!status && !statusTried) || !modeTried) { return; }
     var fail = pipes.filter(function (p) { return /failed$/.test(p.stage); }).sort(function (a, b) { return b.started - a.started; });
     var flying = pipes.filter(function (p) { return !/failed$/.test(p.stage) && p.stage !== 'live'; }).sort(function (a, b) { return a.started - b.started; });
     // Apps in trouble outside a push (down, a release waiting, releases out of sight) join the failed pushes,
@@ -1472,7 +1474,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   }
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { if ($('sheet')) { closeSheet(); } else if (appSheet) { closeAppSheet(); } } });
   function renderApps() {
-    if (!status) { return; }
+    if (!status || !modeTried) { return; }
     var list = status.slice().sort(function (a, b) { return label(a.name).localeCompare(label(b.name)); });
     keyed($('apps'), list.map(function (s) { return { key: s.name, html: appRow(s) }; }));
     // What needs a look, as chips at the top that open the app; nothing when all is well.
