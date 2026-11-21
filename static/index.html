@@ -475,6 +475,20 @@ button.hero:active { background:var(--panel-2); transition-duration:60ms; }
 .savebar[hidden] { display:none; }
 .savebar .btn.primary { flex:1; }
 .savebar .why { position:absolute; left:0; right:0; top:-22px; justify-content:center; }
+/* ── signed out: a bar above the tab bar (above the save bar when that shows), so it never moves the list ── */
+.conn { position:fixed; left:0; right:0; margin:0 auto; width:min(calc(100% - 32px), 420px); z-index:35;
+  bottom:calc(env(safe-area-inset-bottom) + 92px); padding:10px 10px 10px 16px; border-radius:22px; display:flex; align-items:center; gap:12px;
+  min-height:66px; background:var(--glass); border:1px solid var(--glass-line); -webkit-backdrop-filter:blur(20px) saturate(170%); backdrop-filter:blur(20px) saturate(170%);
+  box-shadow:0 10px 30px -12px rgba(0,0,0,.35); font-size:15px; color:var(--soft); }
+.conn[hidden] { display:none; }
+.conn .msg { flex:1; min-width:0; display:flex; flex-direction:column; gap:1px; line-height:1.3; }
+.conn .msg b { color:var(--ink); font-weight:600; }
+.conn .btn { flex:none; }
+.conn .btn[hidden] { display:none; }
+body.conn-on.saving .conn { bottom:calc(env(safe-area-inset-bottom) + 192px); }
+body.conn-on .toast { bottom:calc(env(safe-area-inset-bottom) + 168px); }
+body.conn-on.saving .toast { bottom:calc(env(safe-area-inset-bottom) + 268px); }
+body.conn-on main { padding-bottom:calc(196px + env(safe-area-inset-bottom)); }
 
 /* ── the edit sheet ── */
 .scrim { position:fixed; inset:0; z-index:50; background:rgba(0,0,0,.35); opacity:0; transition:opacity .2s; }
@@ -594,6 +608,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     <span>Settings</span>
   </a>
 </nav>
+<div class="conn" id="conn" role="status" hidden><span class="msg"><b id="conn-what"></b><span id="conn-why"></span></span><button class="btn primary" id="signin" type="button" hidden>Sign in</button></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
@@ -731,13 +746,33 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   }
 
   // ---------- talking to Deploy ----------
-  function signIn() { location.href = 'https://auth.example.test/?next=' + encodeURIComponent(location.href); }
+  // Signed out, the page says so and waits for a tap on Sign in: a poll that went to the sign-in page by
+  // itself threw away whatever was being read or typed. Unsaved settings ride along and come back after.
+  function signIn() {
+    try { if (dirty()) { sessionStorage.setItem('draft', JSON.stringify(draft)); } } catch (e) {}
+    location.href = 'https://auth.example.test/?next=' + encodeURIComponent(location.href);
+  }
+  var conn = 'ok', lastTry = 0;
+  function setConn(c) {
+    if (c === conn) { return; }
+    var was = conn; conn = c;
+    $('conn').hidden = c === 'ok';
+    document.body.classList.toggle('conn-on', c !== 'ok');
+    if (c === 'signedout') { $('conn-what').textContent = 'Signed out'; $('conn-why').textContent = 'Sign in again to keep going.'; }
+    $('signin').hidden = c !== 'signedout';
+    // Back in (signed in from another app, say): catch up on everything at once.
+    if (c === 'ok' && was !== 'ok') { setTimeout(function () { loadMode(); loadConfig(); refresh(true); }, 0); }
+  }
   function api(path, opts) {
+    lastTry = Date.now();
     return fetch(path, Object.assign({ credentials: 'same-origin', cache: 'no-store' }, opts || {})).then(function (r) {
-      if (r.status === 401) { signIn(); throw new Error('signed out'); }
+      if (r.status === 401) { setConn('signedout'); throw new Error('signed out'); }
+      setConn('ok');
       return r;
     });
   }
+  // What a change that never reached Deploy says.
+  function unreached(e) { return e && e.message === 'signed out' ? 'Signed out, so nothing changed' : 'Could not reach Deploy'; }
   // The push record carries an ETag: 'no-cache' asks the server whether it changed and gets a bare 304 when not.
   function getJSON(path, opts) { return api(path, opts).then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.json(); }); }
 
@@ -785,7 +820,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     document.querySelectorAll('.tabbar a').forEach(function (a) {
       if (a.dataset.tab === tab) { a.setAttribute('aria-current', 'page'); } else { a.removeAttribute('aria-current'); }
     });
-    $('savebar').hidden = !(tab === 'settings' && dirty());
+    $('savebar').hidden = !(tab === 'settings' && dirty()); document.body.classList.toggle('saving', !$('savebar').hidden);
     // An app asked for by its link opens at once from what is already at hand, not after the next fetch.
     if (focusApp && status) { renderApps(); }
     refresh();
@@ -1348,7 +1383,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       }
       if (r.status === 409) { toast('Health deploys for now, so nothing was saved'); return false; }
       return r.text().then(function (t) { toast(t.trim().slice(0, 120) || 'Could not save'); return false; });
-    }).catch(function () { toast('Could not reach Deploy'); return false; });
+    }).catch(function (e) { toast(unreached(e)); return false; });
   }
   function setAppOn(name, on) {
     pendingOn[name] = on; renderAppSheet();
@@ -1438,7 +1473,8 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   }
 
   // ---------- Settings ----------
-  var saved = null, draft = null, reveal = {}, sheet = null, cfgErr = '', keysOpen = false;
+  var saved = null, draft = null, reveal = {}, sheet = null, cfgErr = '', keysOpen = false, keptDraft = null;
+  try { keptDraft = JSON.parse(sessionStorage.getItem('draft') || 'null'); sessionStorage.removeItem('draft'); if (!keptDraft || !keptDraft.services) { keptDraft = null; } } catch (e) {}
   function clone(x) { return JSON.parse(JSON.stringify(x)); }
   function dirty() { return !!(saved && draft && JSON.stringify(saved) !== JSON.stringify(draft)); }
   // Fetch and decode every app's icon as soon as their addresses are known, so the Apps tab
@@ -1458,7 +1494,10 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       if (!r.ok) { throw new Error(r.status); }
       return r.json().then(function (c) {
         c.services = c.services || [];
-        saved = c; draft = clone(c); cfgErr = '';
+        // Changes made while this was on its way stay; unsaved settings that went along to the sign-in page come back.
+        var keep = dirty() && !force;
+        saved = c; cfgErr = '';
+        if (keptDraft) { draft = keptDraft; keptDraft = null; } else if (!keep) { draft = clone(c); }
         iconURL = {};
         c.services.forEach(function (s) { if (s.public_url) { iconURL[s.name] = s.public_url.replace(/\/+$/, '') + '/favicon.svg'; } });
         try { localStorage.setItem('icons', JSON.stringify(iconURL)); } catch (e) {}
@@ -1506,7 +1545,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   }
   function updateSavebar() {
     var d = dirty();
-    $('savebar').hidden = !(tab === 'settings' && d);
+    $('savebar').hidden = !(tab === 'settings' && d); document.body.classList.toggle('saving', !$('savebar').hidden);
     $('save').disabled = !mode.active;
     var why = $('save-why'); why.hidden = mode.active; why.innerHTML = I.lock + WATCH_WHY;
   }
@@ -1532,6 +1571,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     if (ed) { openSheet(+ed.dataset.edit); return; }
     if (e.target.closest('[data-add]')) { openSheet(-1); }
   });
+  $('signin').addEventListener('click', signIn);
   $('discard').addEventListener('click', function () { draft = clone(saved); renderSettings(); });
   $('save').addEventListener('click', function () {
     if (!mode.active) { return; }
@@ -1540,7 +1580,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       if (r.status === 204 || r.ok) { saved = clone(draft); toast('Saved'); renderSettings(); return; }
       if (r.status === 409) { toast('Health deploys for now, so nothing was saved'); return; }
       return r.text().then(function (t) { toast(t.trim().slice(0, 120) || 'Could not save'); });
-    }).catch(function () { toast('Could not reach Deploy'); }).then(function () { b.textContent = 'Save changes'; updateSavebar(); });
+    }).catch(function (e) { toast(unreached(e)); }).then(function () { b.textContent = 'Save changes'; updateSavebar(); });
   });
 
   // The edit sheet for one app's deploy settings. Done keeps the change in the draft; Save sends it.
@@ -1638,7 +1678,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
         if (r.status === 202) { toast(rt.dataset.install ? 'Installing ' + label(name) + ' ' + rt.dataset.install : 'Deploying ' + label(name) + ' again'); setTimeout(refresh, 800); return; }
         if (r.status === 409) { toast('Health is deploying right now'); return; }
         toast('Could not retry ' + label(name));
-      }).catch(function () { toast('Could not reach Deploy'); }).then(function () { rt.disabled = false; });
+      }).catch(function (e) { toast(unreached(e)); }).then(function () { rt.disabled = false; });
       return;
     }
     var rb = t.closest('[data-rollback]');
@@ -1689,7 +1729,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
         if (r.status === 202) { toast('Deploying ' + label(name) + ' again'); setTimeout(refresh, 800); return; }
         if (r.status === 409) { toast('Health is deploying right now'); return; }
         toast('Could not redeploy ' + label(name));
-      }).catch(function () { toast('Could not reach Deploy'); }).then(closeSheet);
+      }).catch(function (e) { toast(unreached(e)); }).then(closeSheet);
     });
   }
   function confirmRollback(name, ver) {
@@ -1711,7 +1751,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       api('/api/rollback/' + encodeURIComponent(name), { method: 'POST' }).then(function (r) {
         if (r.status === 202) { toast('Rolling ' + label(name) + ' back to ' + ver); setTimeout(refresh, 800); return; }
         return r.text().then(function (t) { toast(r.status === 409 && t.trim() ? t.trim().slice(0, 90) : 'Could not roll ' + label(name) + ' back'); });
-      }).catch(function () { toast('Could not reach Deploy'); }).then(closeSheet);
+      }).catch(function (e) { toast(unreached(e)); }).then(closeSheet);
     });
   }
   function confirmDecom(name) {
@@ -1733,17 +1773,19 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       api('/api/decommission/' + encodeURIComponent(name), { method: 'POST' }).then(function (r) {
         if (r.status === 409) { toast('Health deploys for now'); return; }
         return r.json().then(function (j) { decomResult[name] = j; toast(j.error ? 'Stopped part-way' : label(name) + ' decommissioned'); });
-      }).catch(function () { toast('Could not reach Deploy'); }).then(function () { closeSheet(); loadStatus(); });
+      }).catch(function (e) { toast(unreached(e)); }).then(function () { closeSheet(); loadStatus(); });
     });
   }
 
   // ---------- polling: only while the page is in front ----------
   var timers = [];
-  function every(ms, f) { timers.push(setInterval(function () { if (!document.hidden) { f(); } }, ms)); }
-  function refresh() {
+  // Signed out, the polls ask once every 15 s (a sign-in in another app ends it), not every few seconds.
+  function every(ms, f) { timers.push(setInterval(function () { if (!document.hidden && (conn === 'ok' || Date.now() - lastTry >= 15000)) { f(); } }, ms)); }
+  // all: fetch everything the tab shows again, not only what changes by the second.
+  function refresh(all) {
     if (document.hidden) { return; }
-    if (tab === 'activity') { loadPipes(); if (!metrics) { loadMetrics(); } if (!status) { loadStatus(); } }
-    if (tab === 'apps') { loadStatus(); if (!saved) { loadConfig(); } if (!metrics) { loadMetrics(); } refreshOpenApps(); }
+    if (tab === 'activity') { loadPipes(); if (all || !metrics) { loadMetrics(); } if (all || !status) { loadStatus(); } }
+    if (tab === 'apps') { loadStatus(); if (!saved) { loadConfig(); } if (all || !metrics) { loadMetrics(); } refreshOpenApps(); }
     if (tab === 'settings') { loadConfig(); }
   }
   function renderAll() { renderActivity(); renderApps(); if (draft) { renderSettings(); } }
