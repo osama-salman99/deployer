@@ -1804,7 +1804,14 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   every(10000, function () { if (tab === 'apps') { loadStatus(); } });
   function refreshOpenApps() { if (appSheet) { loadAppPushes(appSheet); } }
   every(30000, function () { loadMode(); if (tab === 'activity') { loadMetrics(); loadStatus(); } if (tab === 'apps') { refreshOpenApps(); } });
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) { loadMode(); refresh(); } });
+  // Back from the background: after half a minute away everything may have moved on (iOS sends no page-restored
+  // event to a home-screen app), so fetch it all again, not only the pipelines.
+  var hiddenAt = 0;
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    var long = hiddenAt && Date.now() - hiddenAt > 30000; hiddenAt = 0;
+    loadMode(); if (long && !dirty()) { loadConfig(); } refresh(long);
+  });
   loadMode();
   if (!saved) { loadConfig(); }
   route();
