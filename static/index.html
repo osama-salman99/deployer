@@ -781,6 +781,18 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   }
   // What a change that never reached Deploy says.
   function unreached(e) { return e && e.message === 'signed out' ? 'Signed out, so nothing changed' : 'No connection, so nothing changed'; }
+  // Why a change was refused, in plain words: never a raw error page or a JSON string in the toast.
+  function refusal(r, fallback) {
+    if (r.status === 403) { return Promise.resolve('Only the owner can change this'); }
+    if (r.status >= 502 && r.status <= 504) { return Promise.resolve('Deploy isn\u2019t answering, so nothing changed'); }
+    if (r.status === 409 && r.url.indexOf('/api/rollback/') < 0) { return Promise.resolve(WATCH_WHY + ', so nothing changed'); }
+    return r.text().then(function (t) {
+      t = t.trim();
+      if (t.charAt(0) === '{') { try { t = String(JSON.parse(t).error || ''); } catch (e) { t = ''; } }
+      if (!t || t.charAt(0) === '<' || t.length > 120 || t.indexOf('\n') >= 0) { return fallback; }
+      return t.charAt(0).toUpperCase() + t.slice(1);
+    }, function () { return fallback; });
+  }
   // Back online: ask at once instead of at the next 15 s try.
   window.addEventListener('online', function () { if (conn !== 'ok') { loadMode(); refresh(true); } });
   // The push record carries an ETag: 'no-cache' asks the server whether it changed and gets a bare 304 when not.
@@ -1392,7 +1404,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
         return true;
       }
       if (r.status === 409) { toast('Health deploys for now, so nothing was saved'); return false; }
-      return r.text().then(function (t) { toast(t.trim().slice(0, 120) || 'Could not save'); return false; });
+      return refusal(r, 'Could not save').then(function (t) { toast(t); return false; });
     }).catch(function (e) { toast(unreached(e)); return false; });
   }
   function setAppOn(name, on) {
@@ -1589,7 +1601,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     api('/api/config', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(draft) }).then(function (r) {
       if (r.status === 204 || r.ok) { saved = clone(draft); toast('Saved'); renderSettings(); return; }
       if (r.status === 409) { toast('Health deploys for now, so nothing was saved'); return; }
-      return r.text().then(function (t) { toast(t.trim().slice(0, 120) || 'Could not save'); });
+      return refusal(r, 'Could not save').then(toast);
     }).catch(function (e) { toast(unreached(e)); }).then(function () { b.textContent = 'Save changes'; updateSavebar(); });
   });
 
@@ -1686,8 +1698,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       var name = rt.dataset.retry; rt.disabled = true;
       api('/api/redeploy/' + encodeURIComponent(name), { method: 'POST' }).then(function (r) {
         if (r.status === 202) { toast(rt.dataset.install ? 'Installing ' + label(name) + ' ' + rt.dataset.install : 'Deploying ' + label(name) + ' again'); setTimeout(refresh, 800); return; }
-        if (r.status === 409) { toast('Health is deploying right now'); return; }
-        toast('Could not retry ' + label(name));
+        return refusal(r, 'Could not retry ' + label(name)).then(toast);
       }).catch(function (e) { toast(unreached(e)); }).then(function () { rt.disabled = false; });
       return;
     }
@@ -1737,8 +1748,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       y.disabled = true;
       api('/api/redeploy/' + encodeURIComponent(name), { method: 'POST' }).then(function (r) {
         if (r.status === 202) { toast('Deploying ' + label(name) + ' again'); setTimeout(refresh, 800); return; }
-        if (r.status === 409) { toast('Health is deploying right now'); return; }
-        toast('Could not redeploy ' + label(name));
+        return refusal(r, 'Could not redeploy ' + label(name)).then(toast);
       }).catch(function (e) { toast(unreached(e)); }).then(closeSheet);
     });
   }
@@ -1760,7 +1770,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       y.disabled = true;
       api('/api/rollback/' + encodeURIComponent(name), { method: 'POST' }).then(function (r) {
         if (r.status === 202) { toast('Rolling ' + label(name) + ' back to ' + ver); setTimeout(refresh, 800); return; }
-        return r.text().then(function (t) { toast(r.status === 409 && t.trim() ? t.trim().slice(0, 90) : 'Could not roll ' + label(name) + ' back'); });
+        return refusal(r, 'Could not roll ' + label(name) + ' back').then(toast);
       }).catch(function (e) { toast(unreached(e)); }).then(closeSheet);
     });
   }
@@ -1781,7 +1791,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       var y = e.target.closest('[data-yes]'); if (!y) { return; }
       y.disabled = true; y.textContent = 'Decommissioning…';
       api('/api/decommission/' + encodeURIComponent(name), { method: 'POST' }).then(function (r) {
-        if (r.status === 409) { toast('Health deploys for now'); return; }
+        if (r.status === 403 || r.status === 409 || r.status >= 502 || (r.headers.get('Content-Type') || '').indexOf('json') < 0) { return refusal(r, 'Could not decommission ' + label(name)).then(toast); }
         return r.json().then(function (j) { decomResult[name] = j; toast(j.error ? 'Stopped part-way' : label(name) + ' decommissioned'); });
       }).catch(function (e) { toast(unreached(e)); }).then(function () { closeSheet(); loadStatus(); });
     });
