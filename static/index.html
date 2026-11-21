@@ -476,7 +476,7 @@ button.hero:active { background:var(--panel-2); transition-duration:60ms; }
 .savebar[hidden] { display:none; }
 .savebar .btn.primary { flex:1; }
 .savebar .why { position:absolute; left:0; right:0; top:-22px; justify-content:center; }
-/* ── signed out: a bar above the tab bar (above the save bar when that shows), so it never moves the list ── */
+/* ── signed out, offline or Deploy not answering: a bar above the tab bar (above the save bar when that shows), so it never moves the list ── */
 .conn { position:fixed; left:0; right:0; margin:0 auto; width:min(calc(100% - 32px), 420px); z-index:35;
   bottom:calc(env(safe-area-inset-bottom) + 92px); padding:10px 10px 10px 16px; border-radius:22px; display:flex; align-items:center; gap:12px;
   min-height:66px; background:var(--glass); border:1px solid var(--glass-line); -webkit-backdrop-filter:blur(20px) saturate(170%); backdrop-filter:blur(20px) saturate(170%);
@@ -759,21 +759,30 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     var was = conn; conn = c;
     $('conn').hidden = c === 'ok';
     document.body.classList.toggle('conn-on', c !== 'ok');
-    if (c === 'signedout') { $('conn-what').textContent = 'Signed out'; $('conn-why').textContent = 'Sign in again to keep going.'; }
+    var say = { signedout: ['Signed out', 'Sign in again to keep going.'], offline: ['No connection', 'Showing what Deploy last said.'],
+      down: ['Deploy isn\u2019t answering', 'It may be restarting. Trying again.'] }[c];
+    if (say) { $('conn-what').textContent = say[0]; $('conn-why').textContent = say[1]; }
     $('signin').hidden = c !== 'signedout';
     // Back in (signed in from another app, say): catch up on everything at once.
     if (c === 'ok' && was !== 'ok') { setTimeout(function () { loadMode(); loadConfig(); refresh(true); }, 0); }
   }
+  // A lost connection or a Deploy that isn't answering shows from the second miss in a row, so its own
+  // few-second restart after a release of itself passes without a flash.
+  var misses = 0;
+  function missed(c) { misses++; if (misses >= 2 || (c === 'offline' && navigator.onLine === false)) { setConn(c); } }
   function api(path, opts) {
     lastTry = Date.now();
     return fetch(path, Object.assign({ credentials: 'same-origin', cache: 'no-store' }, opts || {})).then(function (r) {
-      if (r.status === 401) { setConn('signedout'); throw new Error('signed out'); }
-      setConn('ok');
+      if (r.status === 401) { misses = 0; setConn('signedout'); throw new Error('signed out'); }
+      if (r.status >= 502 && r.status <= 504) { missed('down'); return r; }
+      misses = 0; setConn('ok');
       return r;
-    });
+    }, function (e) { missed('offline'); throw e; });
   }
   // What a change that never reached Deploy says.
-  function unreached(e) { return e && e.message === 'signed out' ? 'Signed out, so nothing changed' : 'Could not reach Deploy'; }
+  function unreached(e) { return e && e.message === 'signed out' ? 'Signed out, so nothing changed' : 'No connection, so nothing changed'; }
+  // Back online: ask at once instead of at the next 15 s try.
+  window.addEventListener('online', function () { if (conn !== 'ok') { loadMode(); refresh(true); } });
   // The push record carries an ETag: 'no-cache' asks the server whether it changed and gets a bare 304 when not.
   function getJSON(path, opts) { return api(path, opts).then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.json(); }); }
 
@@ -1780,7 +1789,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
 
   // ---------- polling: only while the page is in front ----------
   var timers = [];
-  // Signed out, the polls ask once every 15 s (a sign-in in another app ends it), not every few seconds.
+  // Signed out, offline or not answered, the polls ask once every 15 s, not every few seconds.
   function every(ms, f) { timers.push(setInterval(function () { if (!document.hidden && (conn === 'ok' || Date.now() - lastTry >= 15000)) { f(); } }, ms)); }
   // all: fetch everything the tab shows again, not only what changes by the second.
   function refresh(all) {
