@@ -86,6 +86,20 @@ func handleRollbackCheck(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, p)
 }
 
+// handleCommit is one release's full description, from its commit.
+func handleCommit(w http.ResponseWriter, r *http.Request) {
+	if !onlyGet(w, r) {
+		return
+	}
+	n, err := engine.CommitNote(r.PathValue("name"), r.PathValue("sha"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	writeJSON(w, http.StatusOK, n)
+}
+
 // readBody decodes a small JSON body into v (an empty body leaves v as it is).
 func readBody(r *http.Request, v any) error {
 	b, err := io.ReadAll(io.LimitReader(r.Body, 64<<10))

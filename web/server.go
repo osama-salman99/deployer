@@ -66,6 +66,7 @@ func (st *Site) Mux() *authz.Mux {
 	view("/api/week", handleWeek)
 	view("/api/app/{name}", handleApp)
 	view("/api/rollback-check/{name}", handleRollbackCheck)
+	view("/api/app/{name}/commit/{sha}", handleCommit)
 	edit("/api/app/{name}/{action}", handleAppAction)
 	edit("/api/apps", handleAddApp)
 	edit("/api/queue/{id}/cancel", handleCancel)

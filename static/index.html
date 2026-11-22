@@ -304,7 +304,11 @@ html.ios-app .pw { padding-top:calc(18px + max(env(safe-area-inset-top), var(--s
 .rung { position:relative; }
 .lday { position:relative; padding:12px 0 2px 60px; font-size:13px; line-height:18px; font-weight:700; color:var(--soft); letter-spacing:0; }
 .ladder > .lday:first-child { padding-top:6px; }
-.rung .rh { display:flex; align-items:center; gap:12px; width:100%; min-height:58px; padding:6px 4px 6px 0; border-radius:16px; transition:background-color .12s; }
+.rung .rh { display:flex; align-items:center; gap:12px; width:100%; min-height:58px; padding:8px 6px 8px 0; border-radius:16px; transition:background-color .12s; text-align:left; }
+.rung.open .rh { background:var(--surface-2); }
+.rung .end { flex:none; display:flex; align-items:center; gap:8px; align-self:flex-start; padding-top:4px; }
+.rung .end .chev { transform:rotate(90deg); }
+.rung.open .end .chev { transform:rotate(-90deg); }
 button.rh:active { background:var(--surface-2); transition-duration:60ms; }
 .rung .nd { width:48px; flex:none; display:grid; place-items:center; }
 .rung .nd i { width:14px; height:14px; border-radius:50%; background:var(--surface); box-shadow:inset 0 0 0 2.5px var(--soft), 0 0 0 4px var(--surface); display:block; }
@@ -313,9 +317,17 @@ button.rh:active { background:var(--surface-2); transition-duration:60ms; }
 .rung .tx { flex:1; min-width:0; display:flex; flex-direction:column; gap:1px; }
 .rung .tx .mono { font-size:17px; font-weight:700; }
 .rung.cur .tx .mono { color:var(--tint); font-size:19px; }
-.rung .tx span.t { font-size:14px; color:var(--soft); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; letter-spacing:0; }
+.rung .tx span.t { font-size:14px; line-height:19px; color:var(--soft); letter-spacing:0; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.rung.open .tx span.t { display:block; color:var(--ink); }
+.rung .more { display:grid; grid-template-rows:0fr; transition:grid-template-rows .26s cubic-bezier(.2,.8,.2,1), visibility 0s .26s; visibility:hidden; }
+.rung.open .more { grid-template-rows:1fr; visibility:visible; transition:grid-template-rows .26s cubic-bezier(.2,.8,.2,1), visibility 0s; }
+.rung .more > div { overflow:hidden; }
+.rung .note { display:flex; flex-direction:column; gap:8px; font-size:15px; line-height:21px; color:var(--ink); letter-spacing:0; }
+.rung .note p { margin:0; white-space:pre-line; }
+.rung .note .wait { color:var(--soft); }
+.rung .facts { display:flex; flex-wrap:wrap; gap:6px 16px; }
 .rung.never .tx .mono, .rung.never .tx span.t { color:var(--soft); font-weight:500; }
-.rung .q { padding:0 0 12px 60px; display:flex; flex-direction:column; gap:10px; }
+.rung .q { padding:8px 6px 14px 60px; display:flex; flex-direction:column; gap:12px; }
 
 /* an install as one strip, each step as long as it took */
 .runs { display:flex; flex-direction:column; }
@@ -1051,7 +1063,18 @@ body.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px) + 118px
       if (pageApp === name) { renderPage(); }
     });
   }
-  var drafts = {}, checks = {}, confirmOff = '';
+  var drafts = {}, checks = {}, confirmOff = '', openRel = '', shutRel = '', notes = {};
+  // A release's commit is the part of its tag after the dash (v83-da05d3a).
+  // Fetch a release's full description once; a finger landing on the row starts it, so it is often in before the tap ends.
+  function loadNote(name, tag) {
+    var sha = shaOf(tag), nk = name + '@' + sha;
+    if (!sha || (notes[nk] && !notes[nk].err)) { return; }
+    notes[nk] = { busy: true };
+    api('/api/app/' + encodeURIComponent(name) + '/commit/' + encodeURIComponent(sha)).then(function (r) {
+      notes[nk] = r.ok && r.data ? r.data : { err: "Couldn't load the description" }; renderPage();
+    });
+  }
+  function shaOf(tag) { var i = String(tag || '').indexOf('-'); return i < 0 ? '' : tag.slice(i + 1); }
   var STATECHIP = { live: ['Live', 'green'], install: ['Installing', 'blue'], build: ['Building', 'blue'], queue: ['Waiting', 'grey'], retry: ['Retrying', 'amber'],
     failed: ['Failed', 'red'], down: ['Not answering', 'red'], paused: ['Paused', 'grey'], off: ['Off', 'grey'] };
   var TR = { release: 'New release', poll: 'Caught up', retry: 'Retry', install: 'By hand', direct: 'By hand', rollback: 'Rollback', resume: 'Resumed' };
@@ -1100,23 +1123,28 @@ body.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px) + 118px
         var day = m.at ? dayStart(m.at) : null, dh = '';
         if (day !== null && day !== lastDay) { lastDay = day; dh = '<div class="lday">' + esc(dayName(day)) + '</div>'; }
         var isCur = m.tag === a.tag, can = !m.never && !isCur && !self && a.tag && tagNum(m.tag) < tagNum(a.tag), c = checks[a.name + ':' + m.tag];
-        var v = m.version || ver(m.tag);
-        var right = m.at ? '<span class="fig">' + esc(hm(m.at)) + '</span>' : '';
-        var body = '<span class="nd"><i></i></span><span class="tx"><span class="mono">' + esc(v) + '</span>' + (m.never ? '<span class="t">Never live</span>' : m.title ? '<span class="t" title="' + esc(m.title) + '">' + esc(short(m.title)) + '</span>' : '') + '</span>' + right;
-        var head = can && !c ? '<button type="button" class="rh" data-act="check" data-name="' + esc(a.name) + '" data-tag="' + esc(m.tag) + '" aria-label="' + esc('Go back to ' + v) + '">' + body + '</button>'
-          : '<div class="rh">' + body + '</div>';
+        var v = m.version || ver(m.tag), open = openRel === a.name + ':' + m.tag, shown = open || shutRel === a.name + ':' + m.tag, nt = notes[a.name + '@' + shaOf(m.tag)];
+        var title = m.never ? 'Never live' : (nt && nt.title) || m.title || '';
+        var body = '<span class="nd"><i></i></span><span class="tx"><span class="mono">' + esc(v) + '</span>' + (title ? '<span class="t">' + esc(title) + '</span>' : '') + '</span>'
+          + '<span class="end">' + (m.at ? '<span class="fig">' + esc(hm(m.at)) + '</span>' : '') + I.chev + '</span>';
+        var head = '<button type="button" class="rh" data-act="rel" data-name="' + esc(a.name) + '" data-tag="' + esc(m.tag) + '" aria-expanded="' + open + '" aria-label="' + esc(v + (title ? ', ' + title : '')) + '">' + body + '</button>';
         var q = '';
-        if (can && c) {
-          var rk = 'rb:' + a.name + ':' + m.tag;
-          if (c.busy) { q = '<div class="acts"><span class="btn small line busy">Checking…</span></div>'; }
-          else if (!c.ok) { q = '<div class="err">' + I.warn + '<span>' + esc(c.why || "Can't go back") + '</span></div><div class="acts"><button type="button" class="btn small line" data-act="uncheck" data-name="' + esc(a.name) + '" data-tag="' + esc(m.tag) + '">OK</button></div>'; }
-          else {
-            q = '<div class="acts">' + actBtn(rk, 'rollback', a.name, I.back + 'Back to ' + v, 'Going back…', true, ' data-tag="' + esc(m.tag) + '"')
-              + '<button type="button" class="btn small line" data-act="uncheck" data-name="' + esc(a.name) + '" data-tag="' + esc(m.tag) + '">Keep ' + esc(a.version) + '</button></div>'
-              + (errs[rk] ? '<div class="err">' + I.warn + '<span>' + esc(errs[rk]) + '</span></div>' : '');
+        if (shown) {
+          var note = !nt || nt.busy ? '<p class="wait">Loading the description…</p>' : nt.err ? '<p class="wait">' + esc(nt.err) + '</p>'
+            : nt.body ? nt.body.split('\n\n').map(function (pp) { return '<p>' + esc(pp) + '</p>'; }).join('') : '<p class="wait">No description</p>';
+          var took = m.total_sec ? '<span class="fig">' + I.clock + esc(dur(m.total_sec)) + ' to go live</span>' : '';
+          q += '<div class="note">' + note + '</div>' + (took ? '<div class="facts">' + took + '</div>' : '');
+          if (can) {
+            var rk = 'rb:' + a.name + ':' + m.tag;
+            if (!c || c.busy) { q += '<div class="acts"><span class="btn small line busy">Checking ' + esc(v) + '…</span></div>'; }
+            else if (!c.ok) { q += '<div class="err">' + I.warn + '<span>' + esc(c.why || "Can't go back") + '</span></div>'; }
+            else {
+              q += '<div class="acts">' + actBtn(rk, 'rollback', a.name, I.back + 'Back to ' + v, 'Going back…', true, ' data-tag="' + esc(m.tag) + '"') + '</div>'
+                + (errs[rk] ? '<div class="err">' + I.warn + '<span>' + esc(errs[rk]) + '</span></div>' : '');
+            }
           }
         }
-        return dh + '<div class="rung' + (isCur ? ' cur' : '') + (m.never ? ' never' : '') + '">' + head + (q ? '<div class="q">' + q + '</div>' : '') + '</div>';
+        return dh + '<div class="rung' + (isCur ? ' cur' : '') + (m.never ? ' never' : '') + (open ? ' open' : '') + '">' + head + '<div class="more"><div>' + (q ? '<div class="q">' + q + '</div>' : '') + '</div></div></div>';
       }).join('');
       out.push('<div class="blk"><h3>Releases</h3><div class="box"><div class="ladder">' + rungs + '</div></div></div>');
     }
@@ -1218,7 +1246,7 @@ body.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px) + 118px
   function openPage(name, instant) {
     if (pageApp === name) { return; }
     closeSheet(true);
-    pageApp = name; confirmOff = ''; checks = {};
+    pageApp = name; confirmOff = ''; checks = {}; openRel = '';
     var pg = $('page');
     pg.scrollTop = 0; $('pbody')._h = null; renderPage(); loadDetail(name);
     address('/?app=' + encodeURIComponent(name));
@@ -1367,17 +1395,27 @@ body.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px) + 118px
       else if (a === 'resume') { act(key, { path: '/api/app/' + encodeURIComponent(name) + '/resume' }, L + ' updates resumed'); }
       else if (a === 'pause') { act(key, { path: '/api/app/' + encodeURIComponent(name) + '/pause' }, L + ' updates paused'); }
       else if (a === 'cancel') { act(key, { path: '/api/queue/' + encodeURIComponent(name) + '/cancel' }, 'Taken off the line'); }
-      else if (a === 'check') {
-        var ck = name + ':' + b.dataset.tag; checks = {}; checks[ck] = { busy: true }; renderPage();
-        api('/api/rollback-check/' + encodeURIComponent(name) + '?to=' + encodeURIComponent(b.dataset.tag)).then(function (r) {
-          if (!checks[ck]) { return; }
-          checks[ck] = r.ok && r.data ? r.data : { ok: false, why: r.text || "Couldn't check" }; renderPage();
-        });
+      else if (a === 'rel') {
+        // Open a release: its full description, and for an earlier one whether the app can go back to it.
+        var rt = b.dataset.tag, rkey = name + ':' + rt;
+        checks = {};
+        // The release being closed keeps its text while it folds, so the rows below glide up.
+        if (openRel === rkey) { openRel = ''; shutRel = rkey; renderPage(); return; }
+        openRel = rkey; shutRel = '';
+        loadNote(name, rt);
+        var pa = appByName(name) || (detail[name] || {}).app;
+        if (pa && pa.tag && tagNum(rt) < tagNum(pa.tag) && name !== 'deploy' && b.closest('.rung') && !b.closest('.rung').classList.contains('never')) {
+          checks[rkey] = { busy: true };
+          api('/api/rollback-check/' + encodeURIComponent(name) + '?to=' + encodeURIComponent(rt)).then(function (r) {
+            if (!checks[rkey]) { return; }
+            checks[rkey] = r.ok && r.data ? r.data : { ok: false, why: r.text || "Couldn't check" }; renderPage();
+          });
+        }
+        renderPage();
       }
-      else if (a === 'uncheck') { delete checks[name + ':' + b.dataset.tag]; renderPage(); }
       else if (a === 'rollback') {
         var tag = b.dataset.tag;
-        act(key, { path: '/api/app/' + encodeURIComponent(name) + '/rollback', body: { to: tag } }, L + ' going back to ' + ver(tag), function () { checks = {}; });
+        act(key, { path: '/api/app/' + encodeURIComponent(name) + '/rollback', body: { to: tag } }, L + ' going back to ' + ver(tag), function () { checks = {}; openRel = ''; });
       }
       else if (a === 'askoff') { confirmOff = name; renderPage(); }
       else if (a === 'keep') { confirmOff = ''; renderPage(); }
@@ -1436,6 +1474,7 @@ body.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px) + 118px
   });
   $('main').addEventListener('click', onClick);
   $('page').addEventListener('click', onClick);
+  $('page').addEventListener('pointerdown', function (e) { var r = e.target.closest('[data-act="rel"]'); if (r) { loadNote(r.dataset.name, r.dataset.tag); } }, { passive: true });
   $('page').addEventListener('input', onInput);
   $('page').addEventListener('change', onInput);
 
