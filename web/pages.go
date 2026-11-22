@@ -23,6 +23,9 @@ func (st *Site) withBadge(data []byte) []byte {
 	// address and kept for a year (releaseCache); a new release changes the address.
 	if st.Version != "dev" {
 		data = bytes.Replace(data, []byte(`href="/brand.css"`), []byte(`href="/brand.css?v=`+st.Version+`"`), 1)
+		// The tab icon too: without a version it was fetched again on every opening.
+		data = bytes.Replace(data, []byte(`href="/favicon.svg"`), []byte(`href="/favicon.svg?v=`+st.Version+`"`), 1)
+		data = bytes.Replace(data, []byte(`href="/favicon.png"`), []byte(`href="/favicon.png?v=`+st.Version+`"`), 1)
 	}
 	i := bytes.LastIndex(data, []byte("</body>"))
 	if i < 0 {
@@ -89,6 +92,12 @@ func (st *Site) serveStatic(path, contentType string) http.HandlerFunc {
 			w.Header().Set("Cache-Control", st.releaseCache(r))
 		case strings.HasSuffix(path, ".json"):
 			w.Header().Set("Cache-Control", "no-cache")
+		default:
+			// A picture asked for under this release's address is kept for a year; any other
+			// address keeps the header it had before (none, which Cloudflare turns into four hours).
+			if c := st.releaseCache(r); c == keepForAYear {
+				w.Header().Set("Cache-Control", c)
+			}
 		}
 		w.Write(data)
 	}

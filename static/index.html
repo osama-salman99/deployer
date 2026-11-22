@@ -565,6 +565,8 @@ body.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px) + 118px
     var changed = false;
     apps.forEach(function (a) {
       var u = a.public_url ? a.public_url.replace(/\/+$/, '') + '/favicon.svg' : '';
+      // Deploy's own tile uses the same address as the tab icon, so the phone fetches it once per release, not each opening.
+      if (u && a.version && u === location.origin + '/favicon.svg') { u = '/favicon.svg?v=' + encodeURIComponent(a.version); }
       if (u && iconOf[a.name] !== u) { iconOf[a.name] = u; changed = true; }
     });
     if (changed) { store('icons', iconOf); }
