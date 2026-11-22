@@ -384,7 +384,7 @@ input.sw:disabled { opacity:.45; cursor:default; }
 
 /* the back button sits by the thumb, above the version badge in the corner */
 .back { position:fixed; z-index:41; left:16px; bottom:calc(max(env(safe-area-inset-bottom), 10px) + 50px); width:52px; height:52px; border-radius:50%;
-  display:grid; place-items:center; background:var(--surface); color:var(--ink); box-shadow:0 1px 2px rgba(0,0,0,.12), 0 10px 26px -10px rgba(0,0,0,.45);
+  display:grid; place-items:center; background:var(--primary); color:var(--on-primary); box-shadow:0 0 0 3px var(--bg), 0 2px 4px rgba(0,0,0,.18), 0 12px 28px -8px rgba(0,0,0,.5);
   opacity:0; transform:scale(.9); transition:opacity .2s, transform .2s; pointer-events:none; }
 .back.on { opacity:1; transform:none; pointer-events:auto; }
 .back svg.i { width:24px; height:24px; stroke-width:2.4; }
@@ -427,7 +427,8 @@ body.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px) + 118px
   .tile:hover .dial .ic { background:color-mix(in srgb, var(--surface-2) 70%, var(--line)); }
   .ent:hover, button.rh:hover { background:var(--surface-2); }
   .btn:hover { filter:brightness(1.06); }
-  .round:hover, .rb:hover .o, .back:hover { background:var(--surface-2); }
+  .round:hover, .rb:hover .o { background:var(--surface-2); }
+  .back:hover { filter:brightness(1.08); }
   .rb.primary:hover .o { background:var(--primary); filter:brightness(1.08); }
 }
 @media (prefers-reduced-motion: reduce) {
