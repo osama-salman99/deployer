@@ -164,7 +164,7 @@ func StatusRows() []StatusRow {
 				out[i].Copies, out[i].CopiesWhy = Copies(st)
 			}
 			if s.HealthURL != "" {
-				out[i].Healthy = httpOK(s.HealthURL)
+				out[i].Healthy = statusHealthy(s.HealthURL)
 			}
 			// Last, so it also covers a deploy that started while we were probing:
 			// the state and health above would then be readings of a unit being
