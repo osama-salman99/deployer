@@ -218,6 +218,20 @@ func RecentRuns(app string, n int) []Run {
 	return out
 }
 
+// liveRunFor is the newest finished run of app that put the release built from sha live.
+func liveRunFor(app, sha string) Run {
+	runsMu.Lock()
+	defer runsMu.Unlock()
+	loadRunsLocked()
+	l := finished[app]
+	for i := len(l) - 1; i >= 0; i-- {
+		if l[i].Outcome == "live" && sha != "" && strings.HasSuffix(l[i].Tag, "-"+sha) {
+			return copyRun(l[i])
+		}
+	}
+	return Run{}
+}
+
 // lastRunFor is the newest run of app for tag, running or finished.
 func lastRunFor(app, tag string) (Run, bool) {
 	runsMu.Lock()

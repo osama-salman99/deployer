@@ -7,6 +7,7 @@ import (
 	"os"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -208,6 +209,7 @@ func recordFinished() {
 		loadMetricsSeen()
 		seen := metricsSeen[metricKey(s.Name, copyRB.runs[0].ID)]
 		metricsMu.Unlock()
+		recordEarlier(s.Name, copyRB, now)
 		if seen {
 			continue
 		}
@@ -215,4 +217,45 @@ func recordFinished() {
 			appendMetric(m)
 		}
 	}
+}
+
+// recordEarlier writes a line for each older build of a service that went live but was
+// never recorded: only the newest build is looked at above, so a release followed
+// within minutes by the next one (still waiting for GitHub's build time, or across
+// Deploy's own restart) was lost from the history.
+func recordEarlier(name string, rb repoBuilds, now int64) {
+	for _, r := range rb.runs[1:] {
+		if r.Status != "completed" || r.Conclusion != "success" {
+			continue
+		}
+		metricsMu.Lock()
+		loadMetricsSeen()
+		seen := metricsSeen[metricKey(name, r.ID)]
+		metricsMu.Unlock()
+		if seen {
+			continue
+		}
+		if m, ok := earlierMetric(name, r, rb.jobSec[r.ID], liveRunFor(name, short(r.HeadSHA)), now); ok {
+			appendMetric(m)
+		}
+	}
+}
+
+// earlierMetric is the line for an older build, from the deploy run that put it live.
+func earlierMetric(name string, r ghRun, buildSec float64, run Run, now int64) (PushMetric, bool) {
+	started := ghTime(r.StartedAt)
+	if run.Tag == "" || run.EndedAt == 0 || started == 0 {
+		return PushMetric{}, false
+	}
+	at := run.EndedAt / 1000
+	if now-at > int64(metricsMaxAge.Seconds()) || at < started {
+		return PushMetric{}, false
+	}
+	title, _, _ := strings.Cut(r.HeadCommit.Message, "\n")
+	m := PushMetric{At: at, Service: name, Tag: run.Tag, SHA: short(r.HeadSHA), Title: title, Trigger: r.Event, Run: r.ID,
+		Outcome: "live", TotalSec: float64(at - started), BuildSec: buildSec}
+	if run.StartedAt > 0 {
+		m.DeploySec = float64(run.EndedAt-run.StartedAt) / 1000
+	}
+	return m, true
 }

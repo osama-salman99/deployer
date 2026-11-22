@@ -102,5 +102,8 @@ func readPushes() ([]PushMetric, error) {
 			out = append(out, m)
 		}
 	}
+	// Lines are appended as pushes are noticed, which is not always the order they went
+	// live in (an earlier release can be recorded after a later one).
+	sort.SliceStable(out, func(i, j int) bool { return out[i].At < out[j].At })
 	return out, sc.Err()
 }
