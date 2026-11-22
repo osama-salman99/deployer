@@ -567,14 +567,24 @@ body.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px) + 118px
   var iconOf = recall('icons') || {};
   function icon(name, cls) {
     var l = esc(label(name).charAt(0).toUpperCase());
-    return '<span class="' + (cls || 'ic') + '" data-l="' + l + '">' + (iconOf[name] ? '<img src="' + esc(iconOf[name]) + '" alt="" onerror="this.parentNode.textContent=this.parentNode.dataset.l">' : l) + '</span>';
+    return '<span class="' + (cls || 'ic') + '" data-l="' + l + '">' + (iconOf[name] ? '<img src="' + esc(iconOf[name]) + '"' + (ownOf[name] && ownOf[name] !== iconOf[name] ? ' data-own="' + esc(ownOf[name]) + '"' : '') + ' alt="" onerror="iconFailed(this)">' : l) + '</span>';
   }
+  // Health serves every app's logo for the launcher, marked so the phone draws the copy it has at once and checks it
+  // afterwards; the apps' own logo addresses are marked never to keep, which cost 15 downloads per opening.
+  // If Health has no copy (an app newer than its list), the tile falls back to the app's own logo, then its letter.
+  var ICONS_AT = 'https://health.example.test/icons/', ownOf = {};
+  window.iconFailed = function (img) {
+    var own = img.getAttribute('data-own');
+    if (own) { img.removeAttribute('data-own'); img.src = own; return; }
+    img.parentNode.textContent = img.parentNode.dataset.l;
+  };
   function learnIcons(apps) {
     var changed = false;
     apps.forEach(function (a) {
-      var u = a.public_url ? a.public_url.replace(/\/+$/, '') + '/favicon.svg' : '';
+      var own = a.public_url ? a.public_url.replace(/\/+$/, '') + '/favicon.svg' : '', u = own ? ICONS_AT + encodeURIComponent(a.name) + '.svg' : '';
       // Deploy's own tile uses the same address as the tab icon, so the phone fetches it once per release, not each opening.
-      if (u && a.version && u === location.origin + '/favicon.svg') { u = '/favicon.svg?v=' + encodeURIComponent(a.version); }
+      if (own && a.version && own === location.origin + '/favicon.svg') { u = own = '/favicon.svg?v=' + encodeURIComponent(a.version); }
+      ownOf[a.name] = own;
       if (u && iconOf[a.name] !== u) { iconOf[a.name] = u; changed = true; }
     });
     if (changed) { store('icons', iconOf); }
