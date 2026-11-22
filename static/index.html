@@ -227,16 +227,18 @@ h2.sh .n { color:var(--soft); font-weight:600; }
 
 /* ── history: a dot per deploy per day, then a timeline ── */
 .week { padding:16px 14px 12px; display:flex; flex-direction:column; gap:12px; }
-.dots { display:grid; grid-template-columns:repeat(7, 1fr); align-items:end; gap:4px; min-height:64px; }
-.dc { display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:4px; }
-.dc .ds { display:flex; flex-direction:column-reverse; align-items:center; gap:4px; }
-.dc .ds i { width:10px; height:10px; border-radius:50%; background:var(--green); display:block; }
-.dc .ds i.f { background:transparent; box-shadow:inset 0 0 0 2.5px var(--red); }
-.dc .ds i.z { width:10px; height:2px; border-radius:1px; background:var(--rail); }
-.dc .more { font-size:11px; line-height:13px; font-weight:700; color:var(--soft); letter-spacing:0; }
-.dc .dl { font-size:12px; line-height:16px; font-weight:600; color:var(--soft); letter-spacing:0; margin-top:2px; }
-.dc.today .dl { color:var(--ink); font-weight:700; }
-.wk { display:flex; flex-wrap:wrap; gap:8px 18px; justify-content:center; }
+.dots { display:grid; grid-template-columns:repeat(7, 1fr); align-items:end; gap:6px; }
+.dc { display:flex; flex-direction:column; align-items:center; gap:5px; min-width:0; }
+.dc .cn { font-size:12px; line-height:15px; font-weight:700; color:var(--soft); letter-spacing:0; font-variant-numeric:tabular-nums; }
+.dc .bx { height:96px; width:100%; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; }
+.dc .br { width:min(24px, 100%); display:flex; flex-direction:column; border-radius:6px 6px 3px 3px; overflow:hidden; }
+.dc .br i { display:block; background:var(--green); }
+.dc .br i.f { background:var(--red); }
+.dc .br.z { height:2px; border-radius:1px; background:var(--rail); }
+.dc .dl { font-size:12px; line-height:16px; font-weight:600; color:var(--soft); letter-spacing:0; }
+.dc.today .dl, .dc.today .cn { color:var(--ink); font-weight:700; }
+.wk { display:flex; flex-wrap:wrap; gap:8px 14px; justify-content:center; }
+.wk .chg { margin-left:4px; font-weight:600; }
 .wk .up { color:var(--amber); } .wk .dn { color:var(--green); }
 .tline { position:relative; padding:6px 0 4px; background:linear-gradient(var(--rail), var(--rail)) 27px 0 / 2px 100% no-repeat; }
 .tday { position:relative; display:flex; align-items:center; gap:10px; padding:14px 0 6px 16px; font-size:15px; font-weight:700; }
@@ -977,26 +979,26 @@ body.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px) + 118px
     var days = week.days || [];
     if (!days.length) { box.innerHTML = ''; box.hidden = true; return; }
     box.hidden = false;
-    var today = dayStart(nowS()), MAX = 10;
+    // Bars as tall as the day's count, so a busy day looks busy; failures stacked on top in red.
+    var today = dayStart(nowS()), top = 1, H = 96;
+    days.forEach(function (d) { top = Math.max(top, (d.live || 0) + (d.failed || 0)); });
     var cols = days.map(function (d) {
-      var live = d.live || 0, failed = d.failed || 0, n = live + failed, dots = [];
-      var showF = Math.min(failed, MAX), showL = Math.min(live, MAX - showF);
-      for (var i = 0; i < showL; i++) { dots.push('<i></i>'); }
-      for (var j = 0; j < showF; j++) { dots.push('<i class="f"></i>'); }
-      if (!n) { dots.push('<i class="z"></i>'); }
+      var live = d.live || 0, failed = d.failed || 0, n = live + failed;
       var isToday = dayStart(d.at) === today;
       var nm = isToday ? 'Today' : new Date(d.at * 1000).toLocaleDateString(undefined, { weekday: 'short' });
+      var h = n ? Math.max(4, Math.round(n / top * H)) : 0, hf = failed ? Math.max(3, Math.round(failed / n * h)) : 0;
+      var bar = n ? '<span class="br" style="height:' + h + 'px">' + (hf ? '<i class="f" style="height:' + hf + 'px"></i>' : '') + '<i style="flex:1"></i></span>' : '<span class="br z"></span>';
       return '<div class="dc' + (isToday ? ' today' : '') + '" role="img" aria-label="' + esc(nm + ': ' + live + ' live, ' + failed + ' failed') + '">'
-        + (n > MAX ? '<span class="more">+' + (n - MAX) + '</span>' : '') + '<span class="ds">' + dots.join('') + '</span><span class="dl">' + esc(nm) + '</span></div>';
+        + '<span class="cn">' + (n ? esc(n) : '&nbsp;') + '</span><span class="bx">' + bar + '</span><span class="dl">' + esc(nm) + '</span></div>';
     }).join('');
     var th = week.this || {}, pr = week.prev || {}, ch = '';
     if (th.typical && pr.typical) {
       var d = Math.round(th.typical - pr.typical);
-      if (Math.abs(d) >= 2) { ch = '<span class="fig ' + (d > 0 ? 'up' : 'dn') + '">' + (d > 0 ? '▲' : '▼') + ' ' + esc(dur(Math.abs(d))) + '</span>'; }
+      if (Math.abs(d) >= 2) { ch = '<span class="chg ' + (d > 0 ? 'up' : 'dn') + '" title="' + esc(d > 0 ? 'Slower than the week before' : 'Faster than the week before') + '">' + (d > 0 ? '▲' : '▼') + ' ' + esc(dur(Math.abs(d))) + '</span>'; }
     }
-    var figs = '<div class="wk"><span class="fig" style="color:var(--green)">' + I.ok + esc(th.live || 0) + '</span>'
-      + (th.failed ? '<span class="fig" style="color:var(--red)">' + I.x + esc(th.failed) + '</span>' : '')
-      + (th.typical ? '<span class="fig">' + I.clock + esc(dur(th.typical)) + '</span>' + ch : '') + '</div>';
+    var figs = '<div class="wk"><span class="fig" style="color:var(--green)">' + I.ok + esc(th.live || 0) + ' live</span>'
+      + (th.failed ? '<span class="fig" style="color:var(--red)">' + I.x + esc(th.failed) + ' failed</span>' : '')
+      + (th.typical ? '<span class="fig">' + I.clock + esc(dur(th.typical)) + ' typical' + ch + '</span>' : '') + '</div>';
     var html = '<div class="card week" id="week"><div class="dots">' + cols + '</div>' + figs + '</div>';
     if (box._h !== html) { morph(box, frag(html)); box._h = html; }
   }
