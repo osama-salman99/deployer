@@ -338,3 +338,23 @@ func TestAlertsGoThroughHealth(t *testing.T) {
 		t.Error("no phone took it, but sendToHealth said yes")
 	}
 }
+
+// The stylesheet blocks the first frame: the page asks for it under the release's address, which the phone keeps
+// for a year, so an opening never waits to ask for it again. Any other address is revalidated.
+func TestTheStylesheetIsKeptUnderTheReleaseAddress(t *testing.T) {
+	defer authz.SetForTest(signingKey, "owner", "http://127.0.0.1:1/api/me")()
+	old := version
+	version = "v99-abc1234"
+	defer func() { version = old }()
+	mux := newMux()
+	body := request(mux, "GET", "/", cookie("owner"), "text/html").Body.String()
+	if !strings.Contains(body, `href="/brand.css?v=v99-abc1234"`) {
+		t.Fatal("the page asks for /brand.css without the release in its address")
+	}
+	if cc := request(mux, "GET", "/brand.css?v=v99-abc1234", nil, "").Header().Get("Cache-Control"); cc != "private, max-age=31536000, immutable" {
+		t.Errorf("the release's stylesheet: Cache-Control %q, want it kept for a year", cc)
+	}
+	if cc := request(mux, "GET", "/brand.css?v=v98-old", nil, "").Header().Get("Cache-Control"); cc != "no-cache" {
+		t.Errorf("another release's address: Cache-Control %q, want no-cache", cc)
+	}
+}

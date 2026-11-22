@@ -212,6 +212,11 @@ func versionBadge() []byte {
 }
 
 func withBadge(data []byte) []byte {
+	// The stylesheet blocks the first frame, so the page asks for it under this release's address and the phone
+	// keeps it for a year (releaseCache); a new release changes the address. The page itself is revalidated.
+	if version != "dev" {
+		data = bytes.Replace(data, []byte(`href="/brand.css"`), []byte(`href="/brand.css?v=`+version+`"`), 1)
+	}
 	i := bytes.LastIndex(data, []byte("</body>"))
 	if i < 0 {
 		return data
@@ -276,9 +281,24 @@ func serveStatic(path, contentType string) http.HandlerFunc {
 			return
 		}
 		w.Header().Set("Content-Type", contentType)
-		if strings.HasSuffix(path, ".css") || strings.HasSuffix(path, ".json") {
+		if strings.HasSuffix(path, ".css") {
+			w.Header().Set("Cache-Control", releaseCache(r))
+		} else if strings.HasSuffix(path, ".json") {
 			w.Header().Set("Cache-Control", "no-cache")
 		}
 		w.Write(data)
 	}
+}
+
+// keepForAYear is what a file asked for under the running release's address gets (as Health does): the phone
+// keeps it and opens the app without asking again. Private, so only the phone keeps it: Cloudflare rewrites a
+// shorter or shared header to four hours.
+const keepForAYear = "private, max-age=31536000, immutable"
+
+// releaseCache keeps only the running release's address (/brand.css?v=<release>); any other is revalidated.
+func releaseCache(r *http.Request) string {
+	if version != "dev" && r.URL.Query().Get("v") == version {
+		return keepForAYear
+	}
+	return "no-cache"
 }
