@@ -302,6 +302,8 @@ html.ios-app .pw { padding-top:calc(18px + max(env(safe-area-inset-top), var(--s
 .ladder { position:relative; padding:4px 0; }
 .ladder::before { content:""; position:absolute; left:23px; top:24px; bottom:24px; width:2px; background:var(--rail); border-radius:1px; }
 .rung { position:relative; }
+.lday { position:relative; padding:12px 0 2px 60px; font-size:13px; line-height:18px; font-weight:700; color:var(--soft); letter-spacing:0; }
+.ladder > .lday:first-child { padding-top:6px; }
 .rung .rh { display:flex; align-items:center; gap:12px; width:100%; min-height:58px; padding:6px 4px 6px 0; border-radius:16px; transition:background-color .12s; }
 button.rh:active { background:var(--surface-2); transition-duration:60ms; }
 .rung .nd { width:48px; flex:none; display:grid; place-items:center; }
@@ -1093,10 +1095,13 @@ body.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px) + 118px
     (d.runs || []).forEach(function (r) { if (r.tag && !tags[r.tag] && !tags['n' + tagNum(r.tag)] && r.outcome !== 'live' && r.outcome !== 'running' && tagNum(r.tag) > oldest) { tags[r.tag] = true; rel.push({ tag: r.tag, version: r.version, never: true, at: (r.started_at || r.queued_at) / 1000 }); tags[r.tag] = tags['n' + tagNum(r.tag)] = true; } });
     rel.sort(function (x, y) { return tagNum(y.tag) - tagNum(x.tag); });
     if (rel.length) {
+      var lastDay = null;
       var rungs = rel.map(function (m) {
+        var day = m.at ? dayStart(m.at) : null, dh = '';
+        if (day !== null && day !== lastDay) { lastDay = day; dh = '<div class="lday">' + esc(dayName(day)) + '</div>'; }
         var isCur = m.tag === a.tag, can = !m.never && !isCur && !self && a.tag && tagNum(m.tag) < tagNum(a.tag), c = checks[a.name + ':' + m.tag];
         var v = m.version || ver(m.tag);
-        var right = '<span class="fig">' + esc(ago(m.at)) + '</span>';
+        var right = m.at ? '<span class="fig">' + esc(hm(m.at)) + '</span>' : '';
         var body = '<span class="nd"><i></i></span><span class="tx"><span class="mono">' + esc(v) + '</span>' + (m.never ? '<span class="t">Never live</span>' : m.title ? '<span class="t" title="' + esc(m.title) + '">' + esc(short(m.title)) + '</span>' : '') + '</span>' + right;
         var head = can && !c ? '<button type="button" class="rh" data-act="check" data-name="' + esc(a.name) + '" data-tag="' + esc(m.tag) + '" aria-label="' + esc('Go back to ' + v) + '">' + body + '</button>'
           : '<div class="rh">' + body + '</div>';
@@ -1111,7 +1116,7 @@ body.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px) + 118px
               + (errs[rk] ? '<div class="err">' + I.warn + '<span>' + esc(errs[rk]) + '</span></div>' : '');
           }
         }
-        return '<div class="rung' + (isCur ? ' cur' : '') + (m.never ? ' never' : '') + '">' + head + (q ? '<div class="q">' + q + '</div>' : '') + '</div>';
+        return dh + '<div class="rung' + (isCur ? ' cur' : '') + (m.never ? ' never' : '') + '">' + head + (q ? '<div class="q">' + q + '</div>' : '') + '</div>';
       }).join('');
       out.push('<div class="blk"><h3>Releases</h3><div class="box"><div class="ladder">' + rungs + '</div></div></div>');
     }
