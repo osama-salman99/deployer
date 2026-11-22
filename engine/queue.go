@@ -81,6 +81,11 @@ func Enqueue(s Service, tag, trigger string, then func(error)) int64 {
 		log.Printf("deployer: %s %s already queued", s.Name, what)
 		return q.ID
 	}
+	if lastID == 0 {
+		// Numbers start from the clock, so a restarted Deploy never reuses an id the
+		// run history already holds (every run after a restart was number 1).
+		lastID = time.Now().Unix()
+	}
 	lastID++
 	j.ID = lastID
 	queue = append(queue, j)
