@@ -15,7 +15,7 @@
   go('/api/overview');
   if (app) { go('/api/app/' + encodeURIComponent(app)); }
   if (location.pathname === '/settings') { go('/api/settings'); }
-  go('/api/pushes?limit=40');
+  go('/api/pushes?limit=150');
   var tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
   go('/api/week?tz=' + encodeURIComponent(tz) + '&off=' + (-new Date().getTimezoneOffset()));
 })(); } catch (e) {}</script>
@@ -522,6 +522,7 @@ body.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px) + 118px
     rocket: svg('<path d="M5 15c-1.5 1.5-2 5-2 5s3.5-.5 5-2M9 11l4 4M14.5 4.5C17 3 21 3 21 3s0 4-1.5 6.5L13 16l-5-5z"/>'),
     sliders: svg('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/>'),
     power: svg('<path d="M12 3v8M7 6.3a7.5 7.5 0 1 0 10 0"/>'),
+    layers: svg('<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>'),
     log: svg('<path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/>'),
     chev: '<svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="M1.5 1.5L6.5 7l-5 5.5"/></svg>',
     chevT: '<svg class="chev turn" viewBox="0 0 8 14" aria-hidden="true"><path d="M1.5 1.5L6.5 7l-5 5.5"/></svg>'
@@ -723,14 +724,14 @@ body.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px) + 118px
   var tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
   var weekURL = '/api/week?tz=' + encodeURIComponent(tz) + '&off=' + (-new Date().getTimezoneOffset());
   function loadWeek() {
-    return api(weekURL).then(function (r) { if (r.ok && r.data) { week = r.data; store('week', week); } else if (!week) { week = { days: [] }; } renderWeek(); });
+    return api(weekURL).then(function (r) { if (r.ok && r.data) { week = r.data; store('week', week); } else if (!week) { week = { days: [] }; } renderWeek(); renderTimeline(); });
   }
   function loadHist(fresh) {
-    return api('/api/pushes?limit=40').then(function (r) {
+    return api('/api/pushes?limit=150').then(function (r) {
       if (r.ok && r.data) {
-        var keep = !fresh && hist && hist.pushes && hist.pushes.length > 40 ? hist.pushes.slice(40) : [];
+        var keep = !fresh && hist && hist.pushes && hist.pushes.length > 150 ? hist.pushes.slice(150) : [];
         hist = { pushes: (r.data.pushes || []).concat(keep), more: keep.length ? hist.more : !!r.data.more };
-        store('hist', { pushes: hist.pushes.slice(0, 40), more: !!r.data.more });
+        store('hist', { pushes: hist.pushes.slice(0, 150), more: !!r.data.more });
       } else if (!hist) { hist = { pushes: [], more: false, failed: r.text || 'Not loaded' }; }
       renderTimeline();
     });
@@ -738,7 +739,7 @@ body.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px) + 118px
   function loadEarlier(btn) {
     var last = hist.pushes[hist.pushes.length - 1]; if (!last) { return; }
     btn.classList.add('busy'); btn.textContent = 'Loading…';
-    api('/api/pushes?limit=40&before=' + last.at).then(function (r) {
+    api('/api/pushes?limit=150&before=' + last.at).then(function (r) {
       if (r.ok && r.data) { hist.pushes = hist.pushes.concat(r.data.pushes || []); hist.more = !!r.data.more; }
       renderTimeline();
     });
@@ -1002,24 +1003,38 @@ body.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px) + 118px
     var html = '<div class="card week" id="week"><div class="dots">' + cols + '</div>' + figs + '</div>';
     if (box._h !== html) { morph(box, frag(html)); box._h = html; }
   }
+  // A day's releases of one app are one row: how many, from which version to which, the last one's time.
   function renderTimeline() {
     var box = $('tline');
     if (!hist) { return; }
     if (hist.failed && !(hist.pushes || []).length) { patch(box, [{ key: 'x', html: '<div class="empty">' + I.warn + '<b>' + esc(hist.failed) + '</b></div>' }], false); return; }
     var ps = hist.pushes || [];
     if (!ps.length) { patch(box, [{ key: 'none', html: '<div class="empty">' + I.rocket + '<b>No deploys yet</b></div>' }], false); return; }
-    var items = [], groups = {}, order = [], today = dayStart(nowS());
-    ps.forEach(function (m) { var d = dayStart(m.at); if (!groups[d]) { groups[d] = []; order.push(d); } groups[d].push(m); });
+    var items = [], groups = {}, order = [], today = dayStart(nowS()), perDay = {};
+    ((week && week.days) || []).forEach(function (d) { perDay[dayStart(d.at)] = (d.live || 0) + (d.failed || 0); });
+    ps.forEach(function (m) {
+      var d = dayStart(m.at);
+      if (!groups[d]) { groups[d] = { n: 0, apps: {}, order: [] }; order.push(d); }
+      var g = groups[d], a = g.apps[m.service];
+      if (!a) { a = g.apps[m.service] = { name: m.service, all: [] }; g.order.push(m.service); }
+      a.all.push(m); g.n++;
+    });
     order.forEach(function (d) {
-      var old = (today - d) / 86400 >= 2;
-      var rows = groups[d].map(function (m) {
-        var bad = m.outcome !== 'live', took = m.total_sec || (m.build_sec || 0) + (m.deploy_sec || 0);
-        var right = bad ? '<span class="chip red">' + I.x + (m.outcome === 'build_failed' ? 'Build' : 'Install') + '</span>' : took ? '<span class="fig">' + I.clock + esc(dur(took)) + '</span>' : '';
-        return '<button type="button" class="ent' + (bad ? ' f' : '') + '" data-app="' + esc(m.service) + '"><span class="nd"><i></i></span>' + icon(m.service)
-          + '<span class="tx"><b>' + esc(label(m.service)) + '</b><span class="mono">' + esc(m.version || ver(m.tag)) + '</span></span>'
-          + '<span class="end">' + right + '<span class="fig">' + esc(hm(m.at)) + '</span></span></button>';
+      var g = groups[d], old = (today - d) / 86400 >= 2;
+      var rows = g.order.map(function (n) {
+        var all = g.apps[n].all, last = all[0], first = all[all.length - 1];
+        var fails = all.filter(function (m) { return m.outcome !== 'live'; }).length, many = all.length > 1;
+        var lastBad = last.outcome !== 'live', took = last.total_sec || (last.build_sec || 0) + (last.deploy_sec || 0);
+        var vr = many ? esc(first.version || ver(first.tag)) + ' → ' + esc(last.version || ver(last.tag)) : esc(last.version || ver(last.tag));
+        var right = fails ? '<span class="chip red">' + I.x + (many ? esc(fails) : last.outcome === 'build_failed' ? 'Build' : 'Install') + '</span>'
+          : many ? '<span class="fig" title="' + esc(all.length + ' releases') + '">' + I.layers + esc(all.length) + '</span>'
+          : took ? '<span class="fig">' + I.clock + esc(dur(took)) + '</span>' : '';
+        return '<button type="button" class="ent' + (lastBad ? ' f' : '') + '" data-app="' + esc(n) + '" aria-label="' + esc(label(n) + ', ' + (many ? all.length + ' releases, ' : '') + (last.version || ver(last.tag))) + '"><span class="nd"><i></i></span>' + icon(n)
+          + '<span class="tx"><b>' + esc(label(n)) + '</b><span class="mono">' + vr + '</span></span>'
+          + '<span class="end">' + right + '<span class="fig">' + esc(hm(last.at)) + '</span></span></button>';
       }).join('');
-      items.push({ key: 'd:' + d, html: '<div class="tgrp' + (old ? ' old' : '') + '"><div class="tday"><span class="ring2" aria-hidden="true"></span>' + esc(dayName(d)) + '<span class="n">' + groups[d].length + '</span></div>' + rows + '</div>' });
+      var cnt = perDay[d] > g.n ? perDay[d] : g.n;
+      items.push({ key: 'd:' + d, html: '<div class="tgrp' + (old ? ' old' : '') + '"><div class="tday"><span class="ring2" aria-hidden="true"></span>' + esc(dayName(d)) + '<span class="n">' + esc(cnt) + '</span></div>' + rows + '</div>' });
     });
     if (hist.more) { items.push({ key: 'earlier', html: '<div style="display:flex;justify-content:center;padding-top:8px"><button type="button" class="btn line earlier" data-earlier="1">Show earlier</button></div>' }); }
     patch(box, items, false);
