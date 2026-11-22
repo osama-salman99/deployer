@@ -1515,12 +1515,25 @@ body.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px) + 118px
   // Deploy is one page: the address follows the open app or sheet, and is only ever replaced, never added to.
   function address(to) { if (location.pathname + location.search !== to) { try { history.replaceState(null, '', to); } catch (e) {} } }
 
+  // ---------- coming back after iOS threw the page away ----------
+  // iOS reloads a home-screen app it discarded in the background. The spot on the board is kept for this tab
+  // (sessionStorage: a fresh start from the icon begins at the top) and put back before the page shows. Kept the
+  // moment the page moves, then at most every 100 ms, so leaving right after a scroll still keeps it.
+  if ('scrollRestoration' in history) { try { history.scrollRestoration = 'manual'; } catch (e) {} }
+  var placeAt = 0, placeTimer = 0;
+  function keepPlace() { clearTimeout(placeTimer); placeAt = Date.now(); try { sessionStorage.setItem('d3-place', String(Math.round(window.scrollY))); } catch (e) {} }
+  function keepPlaceSoon() { clearTimeout(placeTimer); var w = 100 - (Date.now() - placeAt); if (w <= 0) { keepPlace(); } else { placeTimer = setTimeout(keepPlace, w); } }
+  function putPlace() { var y = 0; try { y = +sessionStorage.getItem('d3-place') || 0; } catch (e) {} if (y > 0) { window.scrollTo(0, y); } }
+
   // ---------- start ----------
   var q = new URLSearchParams(location.search).get('app'), wantSettings = location.pathname === '/settings';
   if (location.pathname !== '/' && !wantSettings) { address('/' + location.search); }
   if (ov) { lastOv = JSON.stringify(ov); learnIcons(ov.apps || []); }
   render(); renderWeek(); renderTimeline();
-  if (ov) { opened(); }
+  if (ov) { putPlace(); opened(); }
+  else { var placeLater = setInterval(function () { if (ov && hist) { clearInterval(placeLater); putPlace(); } }, 50); setTimeout(function () { clearInterval(placeLater); }, 3000); }
+  window.addEventListener('scroll', keepPlaceSoon, { passive: true });
+  window.addEventListener('pagehide', keepPlace);
   if (q) { openPage(q, true); }
   if (wantSettings) { openSettings(); }
   loadHist(); loadWeek();
