@@ -76,12 +76,15 @@ func (m *Mux) serve(info RouteInfo, h http.HandlerFunc, w http.ResponseWriter, r
 		need = info.Read
 	}
 	if !ValidPrivilege(need) {
+		w.Header().Set("Cache-Control", "no-store")
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
 	p, ok := current().principal(r)
 	if !ok {
-		// Not signed in: exactly what Health did before privileges existed.
+		// Not signed in: exactly what Health did before privileges existed. Never stored, so
+		// once signed in the phone asks again instead of replaying the way to the sign-in.
+		w.Header().Set("Cache-Control", "no-store")
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return

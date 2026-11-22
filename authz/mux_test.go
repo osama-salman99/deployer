@@ -58,6 +58,12 @@ func TestAnonymousGetsTheLoginAsBefore(t *testing.T) {
 	if w := do(m, "GET", "/api/status", nil, ""); w.Code != http.StatusUnauthorized {
 		t.Errorf("api: %d, want 401", w.Code)
 	}
+	if c := w.Header().Get("Cache-Control"); c != "no-store" {
+		t.Errorf("way to the sign-in: Cache-Control %q, want no-store", c)
+	}
+	if w := do(m, "GET", "/api/status", nil, ""); w.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("signed-out api answer: Cache-Control %q, want no-store", w.Header().Get("Cache-Control"))
+	}
 	if w := do(m, "GET", "/api/fleet", nil, ""); w.Code != http.StatusOK {
 		t.Errorf("public route: %d, want 200", w.Code)
 	}
