@@ -128,7 +128,7 @@ func TestNoRouteBypassesTheWrapper(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, must := range []string{"main.go", "deployer/http.go"} {
+	for _, must := range []string{"main.go", "web/server.go", "web/api.go"} {
 		if !scanned[must] {
 			t.Fatalf("%s was not scanned: the guard is looking in the wrong place", must)
 		}

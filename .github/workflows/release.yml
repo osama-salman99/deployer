@@ -45,7 +45,7 @@ jobs:
       # them never reaches the deployer. (Only these packages: they touch nothing on the
       # VPS, which this runner is.)
       - name: Test access rules
-        run: go vet ./... && go test -count=1 ./authz/ ./ntfy/ .
+        run: go vet ./... && go test -count=1 ./authz/ ./ntfy/ ./engine/ ./web/ .
 
       # The asset is named per-architecture because Deploy deploys itself: the
       # deployer picks the one matching its own runtime.GOARCH (see selfAssetPattern),

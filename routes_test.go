@@ -12,21 +12,25 @@ import (
 	"time"
 
 	"github.com/osama-salman99/deployer/authz"
+	"github.com/osama-salman99/deployer/web"
 )
 
 // Every route and who may use it. A new route fails this test until it is added here,
 // so what it needs is a decision someone wrote down, not a default.
 var wantRoutes = map[string]string{
 	// Pages and reads; any other method on them needs edit.
-	"/": "view", "/apps": "view", "/settings": "view", "/api/status": "view",
-	"/api/pipelines": "view", "/api/deploy-metrics": "view", "/api/week": "view", "/api/mode": "view", "/api/rollback-plan/": "view",
-	// Changes, and the config with its secrets.
-	"/api/config": "edit", "/api/redeploy/": "edit", "/api/rollback/": "edit", "/api/decommission/": "edit",
+	"/": "view", "/apps": "view", "/settings": "view", "/api/overview": "view", "/api/pushes": "view",
+	"/api/week": "view", "/api/app/{name}": "view", "/api/rollback-check/{name}": "view",
+	// Changes, and the settings (they say whether the secrets are set).
+	"/api/app/{name}/{action}": "edit", "/api/apps": "edit", "/api/queue/{id}/cancel": "edit", "/api/settings": "edit",
 	// What a home-screen app and GitHub need before anyone signs in.
 	"/version": "public", "/favicon.svg": "public", "/favicon.png": "public", "/apple-touch-icon.png": "public",
 	"/startup-dark.png": "public", "/brand.css": "public", "/manifest.json": "public", "/icon-192.png": "public",
 	"/icon-512.png": "public", "/icon-maskable-512.png": "public", "/hooks/github": "public", "/logout": "public",
 }
+
+func newMux() *authz.Mux      { return web.New(staticFS, version).Mux() }
+func newLocalMux() *authz.Mux { return web.New(staticFS, version).LocalMux() }
 
 func kind(r authz.RouteInfo) string {
 	switch {
@@ -116,10 +120,7 @@ func request(h http.Handler, method, path string, c *http.Cookie, accept string)
 }
 
 func concrete(pattern string) string {
-	if strings.HasSuffix(pattern, "/") && pattern != "/" {
-		return pattern + "nothing-by-this-name"
-	}
-	return pattern
+	return strings.NewReplacer("{name}", "nothing-by-this-name", "{action}", "install", "{id}", "999999").Replace(pattern)
 }
 
 // No /api/ route answers a caller with no cookie: Deploy has no open APIs.
@@ -161,7 +162,7 @@ func TestOwnerSeesEverythingWithoutOsmosisAuth(t *testing.T) {
 	defer authz.SetForTest(signingKey, "owner", "http://127.0.0.1:1/api/me")()
 	mux := newMux()
 	owner := cookie("owner")
-	for _, p := range []string{"/", "/apps", "/settings", "/api/mode", "/api/pipelines"} {
+	for _, p := range []string{"/", "/apps", "/settings", "/api/overview", "/api/pushes", "/api/week"} {
 		if w := request(mux, "GET", p, owner, "text/html"); w.Code != http.StatusOK {
 			t.Errorf("owner %s: %d", p, w.Code)
 		}
@@ -174,8 +175,8 @@ func TestOwnerSeesEverythingWithoutOsmosisAuth(t *testing.T) {
 		t.Errorf("owner, unknown page: %d, want the 404 page", w.Code)
 	}
 	// Past the wall, the handler itself answers: an unknown app, or "only watching".
-	if w := request(mux, "POST", "/api/redeploy/nothing-by-this-name", owner, ""); w.Code != http.StatusNotFound && w.Code != http.StatusConflict {
-		t.Errorf("owner redeploy: %d, want the handler's 404 or 409", w.Code)
+	if w := request(mux, "POST", "/api/app/nothing-by-this-name/install", owner, ""); w.Code != http.StatusNotFound && w.Code != http.StatusConflict {
+		t.Errorf("owner install: %d, want the handler's 404 or 409", w.Code)
 	}
 }
 
@@ -212,14 +213,17 @@ func TestOthersGetOnlyWhatTheyHold(t *testing.T) {
 		code   int
 	}{
 		{"viewer", viewer, "GET", "/apps", 200},
-		{"viewer", viewer, "GET", "/api/status", 200},
-		{"viewer", viewer, "GET", "/api/config", 403}, // the whole deploy setup (secrets masked)
-		{"viewer", viewer, "PUT", "/api/config", 403},
-		{"viewer", viewer, "POST", "/api/redeploy/nothing-by-this-name", 403},
-		{"viewer", viewer, "POST", "/api/decommission/nothing-by-this-name", 403},
-		{"editor", editor, "GET", "/api/config", 200},
-		{"Health's privileges only", healthOnly, "GET", "/api/status", 403},
-		{"lights only", lights, "GET", "/api/pipelines", 403},
+		{"viewer", viewer, "GET", "/api/overview", 200},
+		{"viewer", viewer, "GET", "/api/settings", 403}, // says whether the secrets are set
+		{"viewer", viewer, "PUT", "/api/settings", 403},
+		{"viewer", viewer, "POST", "/api/app/nothing-by-this-name/install", 403},
+		{"viewer", viewer, "POST", "/api/app/nothing-by-this-name/takedown", 403},
+		{"viewer", viewer, "PUT", "/api/app/nothing-by-this-name/settings", 403},
+		{"viewer", viewer, "POST", "/api/queue/1/cancel", 403},
+		{"viewer", viewer, "POST", "/api/apps", 403},
+		{"editor", editor, "GET", "/api/settings", 200},
+		{"Health's privileges only", healthOnly, "GET", "/api/overview", 403},
+		{"lights only", lights, "GET", "/api/pushes", 403},
 	}
 	for _, c := range cases {
 		if w := request(mux, c.method, c.path, c.c, ""); w.Code != c.code {

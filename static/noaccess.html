@@ -19,13 +19,12 @@
   @media (prefers-color-scheme: dark) { :root { --bg:#150D15; --panel:#211621; --line:#392839; --ink:#F4EAF4; --soft:#BAA6BA;
     --primary:var(--brand); --on-primary:#330B33; } }
   *,*::before,*::after { box-sizing:border-box; margin:0; padding:0; }
-  body { background:var(--bg); color:var(--ink); font-family:var(--sans); font-size:17px; min-height:100vh;
+  body { background:var(--bg); color:var(--ink); font-family:var(--sans); font-size:17px; letter-spacing:-.022em; min-height:100vh;
     display:flex; align-items:center; justify-content:center; padding:24px 16px; -webkit-font-smoothing:antialiased; }
-  .card { background:var(--panel); border:1px solid var(--line); border-radius:24px; padding:36px 28px;
-    width:min(100%, 360px); display:flex; flex-direction:column; align-items:center; gap:12px; text-align:center; }
-  .card img { width:64px; height:64px; border-radius:15px; }
-  h1 { font-size:22px; font-weight:700; letter-spacing:-.01em; }
-  p { color:var(--soft); font-size:15px; line-height:1.45; }
+  .card { width:min(100%, 360px); display:flex; flex-direction:column; align-items:center; gap:12px; text-align:center; }
+  .card img { width:76px; height:76px; border-radius:18px; margin-bottom:8px; box-shadow:0 10px 30px -14px rgba(0,0,0,.45); }
+  h1 { font-size:28px; line-height:34px; font-weight:700; letter-spacing:.005em; }
+  p { color:var(--soft); font-size:17px; line-height:1.4; }
   a.btn { margin-top:8px; min-height:44px; display:inline-flex; align-items:center; padding:0 22px; border-radius:999px;
     background:var(--primary); color:var(--on-primary); font-weight:600; font-size:17px; text-decoration:none; transition:filter .1s; }
   @media (hover: hover) and (pointer: fine) { a.btn:hover { filter:brightness(1.08); } }

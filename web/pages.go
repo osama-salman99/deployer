@@ -1,0 +1,106 @@
+package web
+
+import (
+	"bytes"
+	"fmt"
+	"html"
+	"io/fs"
+	"net/http"
+	"strings"
+)
+
+// The page and its files.
+
+// badge goes before </body> of every page: the fleet's version chip (red on a stale tab),
+// the script that stops a list scrolling while it fits, and the shared sheets.
+func (st *Site) badge() []byte {
+	const tmpl = `<div id="osmosis-ver">%s</div><script src="https://example.test/osmosis-badge.js"></script><script src="https://example.test/osmosis-fit.js" defer></script><script src="https://example.test/osmosis-sheet.js" defer></script>`
+	return []byte(fmt.Sprintf(tmpl, st.Version))
+}
+
+func (st *Site) withBadge(data []byte) []byte {
+	// The stylesheet holds up the first frame, so it is asked for under this release's
+	// address and kept for a year (releaseCache); a new release changes the address.
+	if st.Version != "dev" {
+		data = bytes.Replace(data, []byte(`href="/brand.css"`), []byte(`href="/brand.css?v=`+st.Version+`"`), 1)
+	}
+	i := bytes.LastIndex(data, []byte("</body>"))
+	if i < 0 {
+		return data
+	}
+	b := st.badge()
+	out := make([]byte, 0, len(data)+len(b))
+	out = append(out, data[:i]...)
+	out = append(out, b...)
+	return append(out, data[i:]...)
+}
+
+func (st *Site) servePage(w http.ResponseWriter, r *http.Request) {
+	switch r.URL.Path {
+	case "/", "/apps", "/settings":
+		st.serveHTML(w, r, "static/index.html", http.StatusOK)
+	default:
+		st.serveHTML(w, r, "static/404.html", http.StatusNotFound)
+	}
+}
+
+func (st *Site) serveHTML(w http.ResponseWriter, r *http.Request, path string, status int) {
+	data, err := fs.ReadFile(st.Static, path)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	if status == http.StatusOK {
+		// The page is built into the binary, so it changes only with a release, which
+		// restarts this process: a reopen of the same release is a 304.
+		WriteRevalidatedSince(w, r, "text/html; charset=utf-8", st.withBadge(data), st.started)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.WriteHeader(status)
+	w.Write(st.withBadge(data))
+}
+
+// serveNoAccess is the page for someone signed in who holds neither privilege.
+func (st *Site) serveNoAccess(w http.ResponseWriter, r *http.Request, signOutURL string) {
+	w.Header().Set("Cache-Control", "no-store")
+	data, err := fs.ReadFile(st.Static, "static/noaccess.html")
+	if err != nil {
+		http.Error(w, "No access.", http.StatusForbidden)
+		return
+	}
+	data = bytes.Replace(data, []byte("{{SIGN_OUT}}"), []byte(html.EscapeString(signOutURL)), 1)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusForbidden)
+	w.Write(st.withBadge(data))
+}
+
+func (st *Site) serveStatic(path, contentType string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		data, err := fs.ReadFile(st.Static, path)
+		if err != nil {
+			http.Error(w, "not found", http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", contentType)
+		switch {
+		case strings.HasSuffix(path, ".css"):
+			w.Header().Set("Cache-Control", st.releaseCache(r))
+		case strings.HasSuffix(path, ".json"):
+			w.Header().Set("Cache-Control", "no-cache")
+		}
+		w.Write(data)
+	}
+}
+
+// keepForAYear is what a file asked for under the running release's address gets. Private,
+// so only the phone keeps it: Cloudflare rewrites a shorter or shared header to four hours.
+const keepForAYear = "private, max-age=31536000, immutable"
+
+func (st *Site) releaseCache(r *http.Request) string {
+	if st.Version != "dev" && r.URL.Query().Get("v") == st.Version {
+		return keepForAYear
+	}
+	return "no-cache"
+}
