@@ -475,6 +475,7 @@ button.hero:active { background:var(--panel-2); transition-duration:60ms; }
 .svc { padding:0; }
 .svc .row { min-height:60px; }
 .addrow { color:var(--tint); font-weight:600; }
+.row.act.addrow .name { color:var(--tab-ink, var(--tint)); }
 .more-row { justify-content:center; min-height:48px; font-size:15px; }
 /* A long opened list: the way to close it rides above the tab bar, so it is never a scroll away. */
 #recent { overflow:clip; }
@@ -694,6 +695,9 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     up: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>',
     back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>',
     plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+    key: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M10.9 12.1L20 3M16.5 6.5l3 3M14 9l2.5 2.5"/></svg>',
+    wrench: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.3 5.3L4 17l3 3 5.4-5.4a4 4 0 0 0 5.3-5.3l-2.6 2.6-2.3-.6-.6-2.3z"/></svg>',
+    apps: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/></svg>',
     warn: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5M12 16.5v.5"/></svg>'
   };
   var toastTimer;
@@ -1583,20 +1587,23 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     if (!draft) { box.innerHTML = '<div class="card ghost"><i style="--w:50%"></i><i style="--w:80%"></i></div>'; return; }
     // Apps already set up are looked after from their own sheet on the Apps tab; one added here waits for Save.
     var fresh = draft.services.map(function (s, i) { return { s: s, i: i }; }).filter(function (x) { return !saved.services.some(function (y) { return y.name === x.s.name; }); });
+    // Every row looks like the app sheet's: an icon on a tinted square, its name, one short line.
     var svcs = fresh.map(function (x) {
-      return '<button class="row" type="button" data-edit="' + x.i + '"><span class="main"><span class="name">' + esc(x.s.name || 'New app') + '</span><span class="sub">Not saved yet</span></span>' + I.chev + '</button>';
+      return actRow('data-edit="' + x.i + '"', I.plus, x.s.name || 'New app', 'Not saved yet');
     }).join('');
     var html = '<div class="section"><h2>Deploys</h2><div class="group">' +
-      '<div class="set"><span class="main"><span class="label">Build watchdog</span><span class="sub">Fixes a broken master build on its own</span></span>' +
+      '<div class="set act"><span class="tile" aria-hidden="true">' + I.wrench + '</span><span class="main"><span class="label">Build watchdog</span><span class="sub">Fixes a broken master build</span></span>' +
       toggle('data-watchdog', draft.watchdog_enabled, 'Build watchdog') + '</div></div></div>' +
       // The keys stay folded away: a row says whether both are set, a tap shows the fields.
       '<div class="section"><h2>GitHub</h2><div class="group' + (keysOpen ? ' open' : '') + '">' +
-      '<button class="row" type="button" data-keys aria-expanded="' + keysOpen + '"><span class="main"><span class="name">Token and webhook secret</span>' +
+      '<button class="row act" type="button" data-keys aria-expanded="' + keysOpen + '"><span class="tile" aria-hidden="true">' + I.key + '</span><span class="main"><span class="name">Token and webhook secret</span>' +
       '<span class="sub">' + (draft.github_token && draft.webhook_secret ? 'Both set' : !draft.github_token && !draft.webhook_secret ? 'Neither set' : (draft.github_token ? 'Webhook secret' : 'Token') + ' not set') + '</span></span>' + I.chev + '</button>' +
       '<div class="keys"' + (keysOpen ? '' : ' hidden') + '>' + secretField('github_token', 'Token', draft.github_token || '') + secretField('webhook_secret', 'Webhook secret', draft.webhook_secret || '') + '</div></div></div>' +
+      // An app already set up is paused or changed on its own page: the last row goes there.
       '<div class="section"><h2>Apps</h2><div class="group">' + svcs +
-      '<button class="row addrow" type="button" data-add>' + I.plus + 'Add app</button></div>' +
-      '<p class="note">Pause an app or change how it deploys from its page on the Apps tab.</p></div>';
+      '<button class="row act addrow" type="button" data-add><span class="tile" aria-hidden="true">' + I.plus + '</span><span class="main"><span class="name">Add app</span></span></button>' +
+      '<button class="row act" type="button" data-tabgo="/apps"><span class="tile" aria-hidden="true">' + I.apps + '</span><span class="main"><span class="name">Each app\u2019s settings</span>' +
+      '<span class="sub">On its page in Apps</span></span>' + I.chev + '</button></div></div>';
     var next = document.createElement('div'); next.innerHTML = html;
     if (!box.firstElementChild || box.dataset.n !== String(draft.services.length)) { box.innerHTML = html; box.dataset.n = draft.services.length; }
     else { morph(box, (function () { var d = document.createElement('div'); d.id = 'settings'; d.dataset.n = box.dataset.n; d.innerHTML = html; return d; })()); }
