@@ -18,9 +18,13 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -326,17 +330,60 @@ func badInput(format string, a ...any) error {
 	return fmt.Errorf("%w: %s", ErrBadInput, fmt.Sprintf(format, a...))
 }
 
+// Every one of these ends up in a file another program reads (Caddy's import, systemd's unit
+// name, a path on disk), so each is held to the shape it needs: a newline or a brace in a name
+// would otherwise land in Caddy's config.
+var (
+	serviceName = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+	repoName    = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
+	unitName    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*@?\.service$`)
+)
+
+func hasControl(v string) bool {
+	return strings.IndexFunc(v, func(r rune) bool { return r < 0x20 || r == 0x7f || r == ' ' }) >= 0
+}
+
+// webAddress: an absolute http(s) address with a host; empty passes unless required.
+func webAddress(v string, required bool) bool {
+	if v == "" {
+		return !required
+	}
+	if hasControl(v) {
+		return false
+	}
+	u, err := url.Parse(v)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" && u.User == nil
+}
+
+// localUpstream: a copy listens on this machine only, host:port with a number for the port.
+func localUpstream(v string) bool {
+	host, port, err := net.SplitHostPort(v)
+	if err != nil || (host != "127.0.0.1" && host != "localhost") {
+		return false
+	}
+	n, err := strconv.Atoi(port)
+	return err == nil && n > 0 && n < 65536
+}
+
 // checkService says what is wrong with an app's settings, in a sentence for the page.
 func checkService(s Service) error {
 	switch {
-	case strings.TrimSpace(s.Name) == "" || strings.ContainsAny(s.Name, "/ \t"):
+	case !serviceName.MatchString(s.Name):
 		return badInput("The name needs letters and dashes only")
-	case !strings.Contains(s.Repo, "/"):
+	case !repoName.MatchString(s.Repo):
 		return badInput("The repo looks like owner/name")
+	case s.Unit != "" && !unitName.MatchString(s.Unit):
+		return badInput("The unit looks like name.service or name@.service")
 	case s.Kind != KindJar && s.Kind != KindBinary && s.Kind != KindTarball:
 		return badInput("The kind is jar, binary or tarball")
-	case !filepath.IsAbs(s.Target):
-		return badInput("The install path must start with /")
+	case !filepath.IsAbs(s.Target) || filepath.Clean(s.Target) != s.Target || hasControl(s.Target):
+		return badInput("The install path must start with / and have no .. in it")
+	case !webAddress(s.HealthURL, false):
+		return badInput("The health check address must be an http or https address")
+	case !webAddress(s.PublicURL, false):
+		return badInput("The public address must be an http or https address")
+	case s.Upstream != "" && !localUpstream(s.Upstream):
+		return badInput("The copy address looks like 127.0.0.1:port")
 	case s.AssetPattern == "":
 		return badInput("Say which release file to install")
 	case s.HealthWaitSec < 0 || s.HealthWaitSec > 900:
