@@ -140,7 +140,9 @@ h2.sh .n { color:var(--soft); font-weight:600; }
 .dial svg.ring { position:absolute; inset:0; width:100%; height:100%; transform:rotate(-90deg); overflow:visible; }
 .ring circle { fill:none; stroke-width:3.5; }
 .ring .tr { stroke:transparent; }
-.ring .arc { stroke:transparent; stroke-linecap:round; stroke-dasharray:188.5; stroke-dashoffset:188.5; }
+.ring .arc { stroke:transparent; stroke-linecap:round; stroke-dasharray:188.5; stroke-dashoffset:188.5;
+  /* Moved by the clock every frame; coming back after a while the clock has jumped, so it glides there instead. */
+  transition:stroke-dashoffset .3s cubic-bezier(.2,.8,.2,1); }
 .dial .ic { position:absolute; inset:7px; border-radius:50%; background:var(--surface-2); display:grid; place-items:center; overflow:hidden;
   font-size:20px; font-weight:700; color:var(--soft); transition:opacity .25s, filter .25s; }
 .dial .ic img { width:30px; height:30px; display:block; }
@@ -172,9 +174,11 @@ h2.sh .n { color:var(--soft); font-weight:600; }
 .lane .row { position:relative; height:56px; }
 .lane .rail { position:absolute; left:calc(var(--cw) / 2); right:calc(var(--cw) / 2); top:27px; height:2px; border-radius:1px; background:var(--rail); }
 .lane .trail { position:absolute; left:0; right:0; top:26px; height:4px; border-radius:2px; background:var(--t); opacity:.55; transform-origin:left center;
-  transform:scaleX(0); will-change:transform; }
+  transform:scaleX(0); will-change:transform; transition:transform .3s cubic-bezier(.2,.8,.2,1); }
 .lane .chipb { position:absolute; left:0; top:6px; width:var(--cw); height:44px; border-radius:22px; display:flex; align-items:center; gap:6px; padding:0 10px 0 9px;
-  background:var(--surface); border:2px solid var(--t); box-shadow:var(--shadow); will-change:transform; }
+  background:var(--surface); border:2px solid var(--t); box-shadow:var(--shadow); will-change:transform;
+  /* Same glide as the trail: back from the background, the chip slides to where the clock now puts it, never jumps. */
+  transition:transform .3s cubic-bezier(.2,.8,.2,1); }
 .lane .chipb .ic { width:26px; height:26px; border-radius:50%; background:var(--surface-2); display:grid; place-items:center; overflow:hidden; flex:none;
   font-size:12px; font-weight:700; color:var(--soft); }
 .lane .chipb .ic img { width:18px; height:18px; }
@@ -432,7 +436,7 @@ body.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px) + 118px
   .rb.primary:hover .o { background:var(--primary); filter:brightness(1.08); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .more, .chev, input.sw::after, .tile, .btn, .round, .back { transition:none !important; }
+  .more, .chev, input.sw::after, .tile, .btn, .round, .back, .lane .chipb, .lane .trail, .ring .arc { transition:none !important; }
   .st.run .sm svg, .strip i.run, .chip.blue.dot::before { animation:none; }
 }
 </style>
