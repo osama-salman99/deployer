@@ -105,7 +105,8 @@ svg.i { width:18px; height:18px; flex:none; fill:none; stroke:currentColor; stro
 html.ios-app .top { padding-top:calc(14px + max(env(safe-area-inset-top), var(--safe-top-last, 0px)) + 1.75rem); }
 .top .tl { flex:1; min-width:0; display:flex; flex-direction:column; gap:10px; }
 .top h1 { font-size:34px; line-height:41px; font-weight:700; letter-spacing:.01em; color:var(--tint); }
-.chips { display:flex; flex-wrap:wrap; gap:8px; min-height:28px; }
+.chips { display:flex; flex-wrap:wrap; gap:8px; min-height:28px; transition:opacity .2s; }
+.chips.kept { opacity:.5; }   /* the verdict of a kept copy, faint until Deploy answers */
 .round { width:44px; height:44px; border-radius:50%; display:grid; place-items:center; flex:none; background:var(--surface); color:var(--ink);
   box-shadow:var(--shadow); transition:transform .12s, background-color .12s; }
 .round svg.i { width:22px; height:22px; }
@@ -520,6 +521,13 @@ body.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px) + 118px
     return new Date(ts * 1000).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
   }
   var still = matchMedia('(prefers-reduced-motion: reduce)');
+  // While the shared opening plays, the board is drawn as it is: nothing unfolds or folds under the moving cover.
+  var calm = false;
+  function afterOpening(f) {
+    var d = window.osmosisStartDone;
+    if (calm || !d || typeof d.then !== 'function') { f(); } else { d.then(f, f); }
+  }
+  afterOpening(function () { calm = true; });
   function svg(d, cls) { return '<svg class="i' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" aria-hidden="true">' + d + '</svg>'; }
   var I = {
     ok: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
@@ -602,10 +610,10 @@ body.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px) + 118px
       var want = prev ? prev.nextSibling : box.firstChild;
       while (want && want.dataset && want.dataset.leaving) { want = want.nextSibling; }
       if (el !== want) { box.insertBefore(el, want); }
-      if (fresh && animate) { unfold(el); }
+      if (fresh && animate && calm) { unfold(el); }
       prev = el;
     });
-    Object.keys(old).forEach(function (k) { if (animate) { fold(old[k]); } else { old[k].remove(); } });
+    Object.keys(old).forEach(function (k) { if (animate && calm) { fold(old[k]); } else { old[k].remove(); } });
   }
   function unfold(el) {
     if (!el.animate) { return; }
@@ -626,8 +634,8 @@ body.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px) + 118px
   // A section that appears or goes away unfolds and folds, so what is under it glides.
   function showBox(el, on) {
     if (on === !el.hidden) { return; }
-    if (on) { el.hidden = false; unfold(el); return; }
-    if (!el.animate || still.matches) { el.hidden = true; return; }
+    if (on) { el.hidden = false; if (calm) { unfold(el); } return; }
+    if (!el.animate || still.matches || !calm) { el.hidden = true; return; }
     var h = el.offsetHeight; el.style.overflow = 'hidden';
     el.animate([{ height: h + 'px', opacity: 1 }, { height: '0px', opacity: 0 }], { duration: 220, easing: 'cubic-bezier(.4,0,1,1)' })
       .onfinish = function () { el.hidden = true; el.style.overflow = ''; };
@@ -662,7 +670,8 @@ body.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px) + 118px
     }
     return p.then(function (r) {
       var d = r.headers && r.headers.get('Date'); if (d) { var t = Date.parse(d); if (t) { skew = t - Date.now(); } }
-      if (r.type === 'opaqueredirect' || r.status === 401) { setConn('out'); return { ok: false, status: 401, text: 'Signed out' }; }
+      if (r.type === 'opaqueredirect' || r.status === 401) { forgetKept(); setConn('out'); return { ok: false, status: 401, text: 'Signed out' }; }
+      if (r.status === 403 && (!opts || !opts.method || opts.method === 'GET')) { forgetKept(); }
       if (r.status >= 500 && (!opts || !opts.method || opts.method === 'GET')) { setConn('down'); }
       else if (conn !== 'out') { setConn('ok'); }
       return r.text().then(function (t) {
@@ -686,7 +695,23 @@ body.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px) + 118px
   setTimeout(opened, 1500);
 
   // ---------- state ----------
-  var ov = recall('ov'), hist = recall('hist'), week = recall('week'), detail = {}, settings = null;
+  // The board this phone was last shown is drawn at once while the answer is on its way. Builds and installs move by
+  // the second, so a copy older than two minutes leaves them out rather than show one as still going (the answer
+  // brings back any that still run); what is installed, failed or paused stays as it was.
+  var KEPT_MOVING_FOR = 120e3, staleKept = false;
+  function keptBoard(o, at) {
+    if (!o || !o.apps) { return null; }
+    if (at && Date.now() - at < KEPT_MOVING_FOR) { return o; }
+    staleKept = true;
+    o.queue = [];
+    o.pushes = (o.pushes || []).filter(function (p) { return !/^(queued|building|releasing|waiting|deploying|live)$/.test(p.stage) && !p.retrying; });
+    o.apps.forEach(function (a) { if (a.state === 'deploying' || a.state === 'queued') { a.state = 'live'; a.deploying = null; } });
+    return o;
+  }
+  // Signed out (or no longer allowed): what this phone kept of the board goes too.
+  function forgetKept() { ['ov', 'ovAt', 'hist', 'week'].forEach(function (k) { try { localStorage.removeItem('d3-' + k); } catch (e) {} }); }
+  var ov = keptBoard(recall('ov'), recall('ovAt')), hist = recall('hist'), week = recall('week'), detail = {}, settings = null;
+  var drewKept = !!ov;   // the board on screen is the kept copy and has not heard from Deploy yet
   var openLane = '';                // the one lane opened by a tap
   var openSet = {};                 // other folded parts opened by a tap, by key
   var pageApp = '';                 // the app shown full screen
@@ -716,13 +741,15 @@ body.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px) + 118px
     api('/api/overview').then(function (r) {
       polling = false;
       if (r.ok && r.data) {
+        if (staleKept) { staleKept = false; afterOpening(renderChips); }
         var txt = JSON.stringify(r.data);
         if (txt !== lastOv) {
-          var before = ov, wasMoving = moving(); lastOv = txt; ov = r.data; store('ov', ov); if (learnIcons(ov.apps || [])) { renderTimeline(); }
+          var before = ov, wasMoving = moving(); lastOv = txt; ov = r.data; store('ov', ov); store('ovAt', Date.now()); if (learnIcons(ov.apps || [])) { renderTimeline(); }
           if (before && finishedSince(before, ov)) { loadHist(true); loadWeek(); if (pageApp) { loadDetail(pageApp); } }
           else if (pageApp && wasMoving) { loadDetail(pageApp); }
-          render();
-        }
+          // Over the kept copy, the answer is drawn once the opening is over, so nothing changes mid-move.
+          if (drewKept) { drewKept = false; afterOpening(function () { render(); tick(); run(); }); } else { render(); }
+        } else { drewKept = false; }
       }
       opened();
       poll(false); run();
@@ -783,7 +810,7 @@ body.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px) + 118px
       if (watching()) { out.push('<span class="chip amber">' + I.eye + 'Health installs</span>'); }
       if (ov.github_paused_until && ov.github_paused_until > nowS()) { out.push('<span class="chip amber">' + I.clock + 'GitHub until ' + esc(hm(ov.github_paused_until)) + '</span>'); }
     }
-    var html = '<div class="chips" id="chips" aria-live="polite">' + out.join('') + '</div>';
+    var html = '<div class="chips' + (staleKept ? ' kept' : '') + '" id="chips" aria-live="polite">' + out.join('') + '</div>';
     if (box._h !== html) { morph(box, frag(html)); box._h = html; }
   }
 
