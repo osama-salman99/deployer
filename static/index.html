@@ -7,6 +7,22 @@
 <meta name="color-scheme" content="light dark">
 <!-- The page's own background, before anything else arrives, so iOS never shows a blank light frame while it opens. -->
 <style>html{background:#150D15}@media (prefers-color-scheme: light){html{background:#F8F2F8}}</style>
+<!-- What the first screen shows is asked for first, while the opening script, the styles and the rest of the page are
+     still on their way. The start-up code at the end takes these answers (same addresses and options as its own calls). -->
+<script>try { (function () {
+  var b = window.__boot = {}, p = location.pathname, app = new URLSearchParams(location.search).get('app');
+  function go(u, c) { b[u] = fetch(u, { credentials: 'same-origin', cache: c || 'no-store' }); b[u].catch(function () {}); }
+  if (p === '/settings') { go('/api/config'); go('/api/mode'); return; }
+  go('/api/status'); go('/api/mode');
+  if (p === '/apps' || app) {
+    go('/api/deploy-metrics?limit=500', 'no-cache');
+    if (app) { go('/api/deploy-metrics?service=' + encodeURIComponent(app) + '&limit=10', 'no-cache'); }
+    return;
+  }
+  go('/api/pipelines'); go('/api/deploy-metrics?limit=500', 'no-cache');
+  var tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
+  go('/api/week?tz=' + encodeURIComponent(tz) + '&off=' + (-new Date().getTimezoneOffset()), 'no-cache');
+})(); } catch (e) {}</script>
 <script src="https://example.test/osmosis-start.js?2"></script>
 <script>
 /* In its first frame as a home-screen app, iOS reports no status bar (a top safe area of 0) and then
@@ -772,7 +788,11 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   function missed(c) { misses++; if (misses >= 2 || (c === 'offline' && navigator.onLine === false)) { setConn(c); } }
   function api(path, opts) {
     lastTry = Date.now();
-    return fetch(path, Object.assign({ credentials: 'same-origin', cache: 'no-store' }, opts || {})).then(function (r) {
+    var o = Object.assign({ credentials: 'same-origin', cache: 'no-store' }, opts || {});
+    // The first read of each address takes the answer the top of the page already asked for (asked again if that failed).
+    var early = !o.method && window.__boot && window.__boot[path];
+    if (early) { delete window.__boot[path]; }
+    return (early ? early.catch(function () { return fetch(path, o); }) : fetch(path, o)).then(function (r) {
       if (r.status === 401) { misses = 0; setConn('signedout'); throw new Error('signed out'); }
       if (r.status >= 502 && r.status <= 504) { missed('down'); return r; }
       misses = 0; setConn('ok');
@@ -798,6 +818,19 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   // The push record carries an ETag: 'no-cache' asks the server whether it changed and gets a bare 304 when not.
   function getJSON(path, opts) { return api(path, opts).then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.json(); }); }
 
+  // ---------- the opening ----------
+  // The shared opening (example.test/osmosis-start.js) lifts its cover once the open tab is drawn from its data, all of
+  // it at once: the verdict, the day bars and the day's pushes on Activity, the list (and an app's sheet) on Apps, the
+  // settings on Settings. A failed read counts as arrived, so it never waits on one (and never past 1.8 s anyway).
+  var firstDone = null, pipesTried = false, metricsTried = false, cfgTried = false;
+  try { window.osmosisStartHold = new Promise(function (r) { firstDone = r; }); } catch (e) {}
+  function drawnFirst() {
+    if (!firstDone) { return; }
+    var statusIn = !!(status || statusTried) && modeTried, metricsIn = !!(metrics || metricsTried);
+    var ready = tab === 'activity' ? statusIn && pipesTried && weekTried && metricsIn : tab === 'apps' ? statusIn && metricsIn : !!(draft || cfgErr || cfgTried);
+    if (ready) { var f = firstDone; firstDone = null; f(); }
+  }
+
   // ---------- who deploys ----------
   // The lists wait for the first answer on who deploys (or its failure), so a "Watching" or GitHub-limit
   // banner never lands above them a moment later and shoves them down, and Retry never shows enabled first.
@@ -811,7 +844,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       ghUntil = (m.github_paused_until || 0) * 1000;
       showGitHubLimit();
       if (first || was !== mode.active) { renderAll(); }
-    }).catch(function () { if (!modeTried) { modeTried = true; renderAll(); } });
+    }).catch(function () { if (!modeTried) { modeTried = true; renderAll(); } }).then(drawnFirst);
   }
   // GitHub's hourly request limit is used up: Deploy waits for the reset, then carries on by itself.
   var ghUntil = 0, ghTimer = 0;
@@ -1178,7 +1211,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
     var tz = '';
     try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
     return getJSON('/api/week?tz=' + encodeURIComponent(tz) + '&off=' + (-new Date().getTimezoneOffset()), { cache: 'no-cache' })
-      .then(function (w) { week = w && w.days ? w : null; }).catch(function () {}).then(function () { weekTried = true; renderActivity(); });
+      .then(function (w) { week = w && w.days ? w : null; }).catch(function () {}).then(function () { weekTried = true; renderActivity(); drawnFirst(); });
   }
   // How a figure moved against the 7 days before: an arrow and the difference, green when better, amber when worse.
   // better: 'less' (time, failures) or '' (a count that is neither good nor bad).
@@ -1214,11 +1247,12 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
       var after = pipes.filter(function (x) { return x.stage === 'live'; }).length;
       if (before >= 0 && after !== before) { loadMetrics(); }
       renderActivity();
-    }).catch(function () {});
+    }).catch(function () {}).then(function () { pipesTried = true; drawnFirst(); });
   }
   function loadMetrics() {
     if (tab === 'activity' || !week) { loadWeek(); }
-    return getJSON('/api/deploy-metrics?limit=500', { cache: 'no-cache' }).then(function (m) { metrics = Array.isArray(m) ? m : []; renderActivity(); renderApps(); }).catch(function () {});
+    return getJSON('/api/deploy-metrics?limit=500', { cache: 'no-cache' }).then(function (m) { metrics = Array.isArray(m) ? m : []; renderActivity(); renderApps(); })
+      .catch(function () {}).then(function () { metricsTried = true; drawnFirst(); });
   }
 
   // ---------- Apps ----------
@@ -1493,7 +1527,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
   var statusTried = false;
   function loadStatus() {
     return getJSON('/api/status').then(function (s) { status = Array.isArray(s) ? s : []; renderApps(); if (tab === 'activity') { renderActivity(); } })
-      .catch(function () {}).then(function () { if (!statusTried) { statusTried = true; if (tab === 'activity') { renderActivity(); } } });
+      .catch(function () {}).then(function () { if (!statusTried) { statusTried = true; if (tab === 'activity') { renderActivity(); } } drawnFirst(); });
   }
 
   // ---------- Settings ----------
@@ -1528,7 +1562,7 @@ html.tx #osmosis-ver { view-transition-name:tx-badge; }
         warmIcons();
         renderSettings(); renderApps();
       });
-    }).catch(function () {});
+    }).catch(function () {}).then(function () { cfgTried = true; drawnFirst(); });
   }
   function secretField(id, label, value) {
     var shown = !!reveal[id];
