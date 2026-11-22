@@ -336,6 +336,10 @@ button.hero:active { background:var(--panel-2); transition-duration:60ms; }
 #v-activity .hero { background:none; box-shadow:none; padding:4px 0 0; gap:18px; border-radius:0; }
 #v-activity .hero b { font-size:30px; line-height:34px; letter-spacing:-.02em; }
 #v-activity .hero .mark { width:48px; height:48px; margin-left:5px; }   /* its 5 px halo lines up with the page edge */
+/* Open on the page, so pressed it dims and gives a little, as iOS does with content that has no surface of its own. */
+#v-activity button.hero { transition:opacity .12s, transform .12s ease-out; }
+#v-activity button.hero:active { background:none; opacity:.6; transform:scale(.98); transition-duration:60ms; }
+@media (prefers-reduced-motion: reduce) { #v-activity button.hero:active { transform:none; } }
 #v-activity .days { padding:0; gap:2px; margin:0 -4px 22px; }
 #v-activity .day .dbar { height:76px; max-width:30px; }
 /* the day's timeline */
