@@ -93,10 +93,12 @@ func (st *Site) serveStatic(path, contentType string) http.HandlerFunc {
 		case strings.HasSuffix(path, ".json"):
 			w.Header().Set("Cache-Control", "no-cache")
 		default:
-			// A picture asked for under this release's address is kept for a year; any other
-			// address keeps the header it had before (none, which Cloudflare turns into four hours).
+			// A picture asked for under this release's address is kept for a year. Any other address
+			// is never stored: with no header Cloudflare kept the old logo for four hours after a release.
 			if c := st.releaseCache(r); c == keepForAYear {
 				w.Header().Set("Cache-Control", c)
+			} else {
+				w.Header().Set("Cache-Control", "no-store")
 			}
 		}
 		w.Write(data)
