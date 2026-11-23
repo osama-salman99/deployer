@@ -21,7 +21,7 @@
     --primary:var(--brand); --on-primary:#2A0A2A; --tint:color-mix(in srgb, var(--brand) 72%, #fff);
     --shadow:0 1px 2px rgba(0,0,0,.3), 0 10px 26px -14px rgba(0,0,0,.6); } }
   *,*::before,*::after { box-sizing:border-box; margin:0; padding:0; }
-  body { background:var(--bg); color:var(--ink); font-family:var(--sans); font-size:17px; letter-spacing:-.022em; min-height:100vh;
+  body { background:var(--bg); color:var(--ink); font-family:var(--sans); font-size:17px; letter-spacing:-.022em; min-height:calc(100vh / var(--z, 1));
     display:flex; align-items:center; justify-content:center; padding:24px 16px; -webkit-font-smoothing:antialiased; }
   .card { width:min(100%, 360px); display:flex; flex-direction:column; align-items:center; gap:12px; text-align:center;
     background:var(--surface); border-radius:28px; box-shadow:var(--shadow); padding:30px 22px 26px; }
@@ -38,6 +38,14 @@
     background:var(--primary); color:var(--on-primary); font-weight:600; font-size:17px; text-decoration:none; transition:transform .12s, filter .12s; }
   @media (hover: hover) and (pointer: fine) { a.btn:hover { filter:brightness(1.08); } }
   a.btn:active { transform:scale(.97); filter:brightness(.92); transition-duration:60ms; }
+  /* Big monitors and TVs: the page grows as a whole to fill the screen . Under zoom,
+     vw and vh still measure the real screen, so any size taken straight from them is divided by --z. */
+  html { --z: 1; }
+  @media (min-width: 1800px) and (min-height: 1000px) { html { zoom: 1.25; --z: 1.25; } }
+  @media (min-width: 2160px) and (min-height: 1200px) { html { zoom: 1.5; --z: 1.5; } }
+  @media (min-width: 2520px) and (min-height: 1400px) { html { zoom: 1.75; --z: 1.75; } }
+  @media (min-width: 2880px) and (min-height: 1600px) { html { zoom: 2; --z: 2; } }
+  @media (min-width: 3600px) and (min-height: 2000px) { html { zoom: 2.5; --z: 2.5; } }
 </style>
 </head>
 <body>

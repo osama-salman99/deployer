@@ -86,7 +86,7 @@
 }
 *, *::before, *::after { box-sizing:border-box; margin:0; padding:0; }
 html { -webkit-text-size-adjust:100%; color:var(--ink); font-family:var(--sans); font-size:17px; line-height:1.35; letter-spacing:-.022em; }
-body { background:var(--bg); min-height:100vh; -webkit-font-smoothing:antialiased; -webkit-tap-highlight-color:transparent; }
+body { background:var(--bg); min-height:calc(100vh / var(--z, 1)); -webkit-font-smoothing:antialiased; -webkit-tap-highlight-color:transparent; }
 html.paged body { overflow:hidden; }
 button, input, select { font:inherit; color:inherit; letter-spacing:inherit; }
 button { background:none; border:0; cursor:pointer; text-align:inherit; }
@@ -412,7 +412,7 @@ body.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px) + 118px
 /* sheets (Settings, adding an app) */
 .scrim { position:fixed; inset:0; z-index:50; background:var(--scrim); opacity:0; transition:opacity .28s; }
 .scrim.on { opacity:1; }
-.sheet { position:fixed; left:0; right:0; bottom:0; z-index:51; margin:0 auto; width:min(100%, 640px); max-height:94vh; display:flex; flex-direction:column;
+.sheet { position:fixed; left:0; right:0; bottom:0; z-index:51; margin:0 auto; width:min(100%, 640px); max-height:calc(94vh / var(--z, 1)); display:flex; flex-direction:column;
   background:var(--surface); border-radius:28px 28px 0 0; box-shadow:0 -10px 40px -20px rgba(0,0,0,.4);
   transform:translateY(100%); transition:transform .32s cubic-bezier(.2,.8,.3,1); }
 .sheet.on { transform:none; }
@@ -440,6 +440,38 @@ body.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px) + 118px
   .more, .chev, input.sw::after, .tile, .btn, .round, .back, .lane .chipb, .lane .trail, .ring .arc { transition:none !important; }
   .st.run .sm svg, .strip i.run, .chip.blue.dot::before { animation:none; }
 }
+
+/* Tablets and computers (720px and wider): columns, read top to bottom, left then right, and the whole page
+   scrolls as one. Home: the apps, what needs you and what is on the way on the left; the history on the right.
+   One app: its state and buttons first, then its releases, then installs and settings. From 1120px the page
+   fills the width, and an app's page takes three columns. */
+@media (min-width:720px) {
+  .top, main, .pw { max-width:none; }
+  main { display:block; columns:2; column-gap:24px; }
+  main > * { break-inside:avoid; }
+  main > * + * { margin-top:22px; }
+  /* Padding, not margin: a margin at the top of a column can be dropped. */
+  main > #history { break-before:column; margin-top:0; }
+  .pw { display:block; columns:2; column-gap:24px; }
+  .pw > * { break-inside:avoid; }
+  .pw > * + * { margin-top:26px; }
+  .pw > .ins, .pw > .set:not(.ins ~ .set), .pw > .off:not(.ins ~ .off):not(.set ~ .off) { break-before:column; margin-top:0; }
+  .rung .more p { max-width:68ch; }
+}
+@media (min-width:1120px) {
+  main { column-gap:32px; }
+  .pw { columns:3; column-gap:32px; }
+  .pw > .rel { break-before:column; margin-top:0; }
+}
+
+/* Big monitors and TVs: the page grows as a whole to fill the screen . Under zoom,
+   vw and vh still measure the real screen, so any size taken straight from them is divided by --z. */
+html { --z: 1; }
+@media (min-width: 1800px) and (min-height: 1000px) { html { zoom: 1.25; --z: 1.25; } }
+@media (min-width: 2160px) and (min-height: 1200px) { html { zoom: 1.5; --z: 1.5; } }
+@media (min-width: 2520px) and (min-height: 1400px) { html { zoom: 1.75; --z: 1.75; } }
+@media (min-width: 2880px) and (min-height: 1600px) { html { zoom: 2; --z: 2; } }
+@media (min-width: 3600px) and (min-height: 2000px) { html { zoom: 2.5; --z: 2.5; } }
 </style>
 </head>
 <body>
@@ -1125,7 +1157,7 @@ body.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px) + 118px
   function pageHTML(name) {
     var a = appByName(name), d = detail[name] || {}, out = [];
     if (d.app && !a) { a = d.app; }
-    if (!a) { return '<div class="empty" style="min-height:60vh">' + I.warn + '<b id="page-title">' + (d.failed ? esc(d.failed) : 'Loading') + '</b></div>'; }
+    if (!a) { return '<div class="empty" style="min-height:calc(60vh / var(--z, 1))">' + I.warn + '<b id="page-title">' + (d.failed ? esc(d.failed) : 'Loading') + '</b></div>'; }
     var st = stateOf(a), sc = STATECHIP[st.s] || STATECHIP.live, self = a.name === 'deploy', k = 'page:' + a.name;
     out.push('<div class="ph">' + dialHTML(a, st) + '<h2 id="page-title">' + esc(label(a.name)) + '</h2><span class="big mono">' + esc(a.version || 'None') + '</span>'
       + '<span class="row"><span class="chip ' + sc[1] + ' dot">' + esc(sc[0]) + '</span>' + (a.deployed_at ? '<span class="fig">' + I.clock + esc(ago(a.deployed_at)) + '</span>' : '') + '</span></div>');
@@ -1190,7 +1222,7 @@ body.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px) + 118px
         }
         return dh + '<div class="rung' + (isCur ? ' cur' : '') + (m.never ? ' never' : '') + (open ? ' open' : '') + '">' + head + '<div class="more"><div>' + (q ? '<div class="q">' + q + '</div>' : '') + '</div></div></div>';
       }).join('');
-      out.push('<div class="blk"><h3>Releases</h3><div class="box"><div class="ladder">' + rungs + '</div></div></div>');
+      out.push('<div class="blk rel"><h3>Releases</h3><div class="box"><div class="ladder">' + rungs + '</div></div></div>');
     }
 
     // Every install tried lately, each a strip of its steps.
@@ -1203,13 +1235,13 @@ body.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px) + 118px
           + (took ? '<span class="fig">' + I.clock + esc(took) + '</span>' : '') + '</span>' + stripHTML(r, true) + (r.why ? '<span class="err">' + I.warn + '<span>' + esc(r.why) + '</span></span>' : '') + '</button>'
           + '<div class="more"><div>' + stepsHTML(r.steps || []) + '</div></div></div>';
       }).join('');
-      out.push('<div class="blk"><h3>Installs</h3><div class="box"><div class="runs">' + runs + '</div></div></div>');
+      out.push('<div class="blk ins"><h3>Installs</h3><div class="box"><div class="runs">' + runs + '</div></div></div>');
     }
 
     // Its settings, folded until asked for.
     if (d.settings) {
       var sk = 'cfg:' + a.name, sOpen = !!openSet[sk];
-      out.push('<div class="box"><div class="rows"><div class="it' + (sOpen ? ' open' : '') + '"><button type="button" class="hit" data-toggle="' + sk + '" aria-expanded="' + sOpen + '">'
+      out.push('<div class="box set"><div class="rows"><div class="it' + (sOpen ? ' open' : '') + '"><button type="button" class="hit" data-toggle="' + sk + '" aria-expanded="' + sOpen + '">'
         + '<span class="sy">' + I.sliders + '</span><span class="name">Settings</span>' + I.chevT + '</button>'
         + '<div class="more"><div><div class="in">' + settingsForm(a, d.settings) + '</div></div></div></div></div></div>');
     }
