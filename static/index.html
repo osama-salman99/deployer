@@ -463,6 +463,28 @@ body.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px) + 118px
   .pw { columns:3; column-gap:32px; }
   .pw > .rel { break-before:column; margin-top:0; }
 }
+/* A screen that is also tall (760px or more): the home page is held to the screen. Left: the apps, what
+   needs you, what is on the way and the week's chart, which grows into the room left over. Right: the
+   timeline, scrolling inside its column, so both columns reach the bottom. */
+@media (min-width:720px) and (min-height:760px) {
+  body { display:grid; grid-template-rows:auto 1fr; }
+  main { display:grid; columns:auto; grid-template-columns:repeat(2, minmax(0, 1fr)); grid-template-rows:auto auto auto auto minmax(0, 1fr);
+    row-gap:0; padding-bottom:calc(36px + env(safe-area-inset-bottom)); }
+  main > * + * { margin-top:0; }
+  main > #board { grid-area:1 / 1; }
+  main > #need { grid-area:2 / 1; margin-top:22px; }
+  main > #flight { grid-area:3 / 1; margin-top:22px; }
+  main > #history { display:contents; }
+  #history > .sh { grid-area:4 / 1; margin-top:22px; }
+  #history > #week { grid-area:5 / 1; }
+  /* contain:size: the timeline takes the height the left column sets, never the other way round. */
+  #history > #tline { grid-area:1 / 2 / -1 / 3; contain:size; overflow-y:auto; overscroll-behavior:contain; background-attachment:local; }
+  .week .dots { flex:1; align-items:stretch; }
+  .dc .bx { flex:1; height:auto; min-height:96px; position:relative; }
+  .dc .br { position:absolute; bottom:0; left:50%; transform:translateX(-50%); height:max(4px, var(--p)) !important; }
+  .dc .br.z { height:2px !important; }
+  .dc .br i.f { height:max(3px, var(--pf)) !important; }
+}
 
 /* Big monitors and TVs: the page grows as a whole to fill the screen . Under zoom,
    vw and vh still measure the real screen, so any size taken straight from them is divided by --z. */
@@ -1079,7 +1101,7 @@ html { --z: 1; }
       var isToday = dayStart(d.at) === today;
       var nm = isToday ? 'Today' : new Date(d.at * 1000).toLocaleDateString(undefined, { weekday: 'short' });
       var h = n ? Math.max(4, Math.round(n / top * H)) : 0, hf = failed ? Math.max(3, Math.round(failed / n * h)) : 0;
-      var bar = n ? '<span class="br" style="height:' + h + 'px">' + (hf ? '<i class="f" style="height:' + hf + 'px"></i>' : '') + '<i style="flex:1"></i></span>' : '<span class="br z"></span>';
+      var bar = n ? '<span class="br" style="height:' + h + 'px;--p:' + (Math.round(n / top * 1000) / 10) + '%">' + (hf ? '<i class="f" style="height:' + hf + 'px;--pf:' + (Math.round(failed / n * 1000) / 10) + '%"></i>' : '') + '<i style="flex:1"></i></span>' : '<span class="br z"></span>';
       return '<div class="dc' + (isToday ? ' today' : '') + '" role="img" aria-label="' + esc(nm + ': ' + live + ' live, ' + failed + ' failed') + '">'
         + '<span class="cn">' + (n ? esc(n) : '&nbsp;') + '</span><span class="bx">' + bar + '</span><span class="dl">' + esc(nm) + '</span></div>';
     }).join('');
