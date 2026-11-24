@@ -47,6 +47,9 @@ func CommitNote(app, sha string) (Note, error) {
 		} `json:"commit"`
 	}
 	if _, _, err := ghGet(fmt.Sprintf("https://api.github.com/repos/%s/commits/%s", s.Repo, sha), "", &c); err != nil {
+		if ghMissing(err) {
+			return Note{}, ErrUnknown
+		}
 		return Note{}, err
 	}
 	n = noteOf(c.Commit.Message)

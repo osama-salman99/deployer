@@ -3,6 +3,7 @@ package engine
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -65,12 +66,27 @@ func ghGet(u, etag string, out any) (string, bool, error) {
 	}
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 400))
-		return "", false, fmt.Errorf("github %s: %s", resp.Status, strings.TrimSpace(string(body)))
+		return "", false, &ghStatusError{code: resp.StatusCode, msg: fmt.Sprintf("github %s: %s", resp.Status, strings.TrimSpace(string(body)))}
 	}
 	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
 		return "", false, err
 	}
 	return resp.Header.Get("ETag"), true, nil
+}
+
+// ghStatusError is GitHub answering something other than 200, with its status kept so a
+// caller can tell "no such thing" from a failure.
+type ghStatusError struct {
+	code int
+	msg  string
+}
+
+func (e *ghStatusError) Error() string { return e.msg }
+
+// ghMissing reports whether GitHub said the thing asked for doesn't exist.
+func ghMissing(err error) bool {
+	var se *ghStatusError
+	return errors.As(err, &se) && (se.code == http.StatusNotFound || se.code == http.StatusUnprocessableEntity)
 }
 
 func ghTime(s string) int64 {
