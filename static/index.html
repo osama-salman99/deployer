@@ -457,6 +457,7 @@ body.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px) + 118px
   main > * + * { margin-top:22px; }
   /* Padding, not margin: a margin at the top of a column can be dropped. */
   main > #history { break-before:column; margin-top:0; }
+  main > #need:empty + #board { margin-top:0; }
   .pw { display:block; columns:2; column-gap:24px; }
   .pw > * { break-inside:avoid; }
   .pw > * + * { margin-top:26px; }
@@ -468,16 +469,16 @@ body.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px) + 118px
   .pw { columns:3; column-gap:32px; }
   .pw > .rel { break-before:column; margin-top:0; }
 }
-/* A screen that is also tall (760px or more): the home page is held to the screen. Left: the apps, what
-   needs you, what is on the way and the week's chart, which grows into the room left over. Right: the
+/* A screen that is also tall (760px or more): the home page is held to the screen. Left: what needs you,
+   the apps, what is on the way and the week's chart, which grows into the room left over. Right: the
    timeline, scrolling inside its column, so both columns reach the bottom. */
 @media (min-width:720px) and (min-height:760px) {
   body { display:grid; grid-template-rows:auto 1fr; }
   main { display:grid; columns:auto; grid-template-columns:repeat(2, minmax(0, 1fr)); grid-template-rows:auto auto auto auto minmax(0, 1fr);
     row-gap:0; padding-bottom:calc(36px + env(safe-area-inset-bottom)); }
   main > * + * { margin-top:0; }
-  main > #board { grid-area:1 / 1; }
-  main > #need { grid-area:2 / 1; margin-top:22px; }
+  main > #need { grid-area:1 / 1; margin-bottom:22px; }
+  main > #board { grid-area:2 / 1; }
   main > #flight { grid-area:3 / 1; margin-top:22px; }
   main > #history { display:contents; }
   #history > .sh { grid-area:4 / 1; margin-top:22px; }
@@ -509,8 +510,8 @@ html { --z: 1; }
   </button>
 </header>
 <main id="main">
-  <section class="card board" id="board" aria-label="Apps"></section>
   <section class="need" id="need" aria-label="Needs you"></section>
+  <section class="card board" id="board" aria-label="Apps"></section>
   <section class="card flight" id="flight" aria-label="On the way" hidden>
     <div class="stations" id="stations"></div>
     <div class="lanes" id="lanes-box"><div class="guides" id="guides" aria-hidden="true"></div><div id="lanes"></div></div>
@@ -953,6 +954,12 @@ html { --z: 1; }
   }
 
   // ---------- what needs the owner ----------
+  // A card coming or going above the board moves every tile; while a finger is on the page (and 2 s after),
+  // the change waits, so a tap never lands on the tile that slid under it.
+  var touchedAt = 0, needLater = 0;
+  ['pointerdown', 'touchstart', 'wheel'].forEach(function (t) { document.addEventListener(t, function () { touchedAt = Date.now(); }, { passive: true, capture: true }); });
+  $('main').addEventListener('scroll', function () { touchedAt = Date.now(); }, { passive: true });
+  window.addEventListener('scroll', function () { touchedAt = Date.now(); }, { passive: true });
   function renderNeed() {
     var box = $('need'), items = [];
     if (ov) {
@@ -971,6 +978,18 @@ html { --z: 1; }
           '<a class="btn small line" href="' + esc(p.url) + '" target="_blank" rel="noopener">' + I.log + 'Log</a>'));
       });
     }
+    var keys = items.map(function (it) { return it.key; });
+    var had = Array.prototype.filter.call(box.children, function (c) { return c.dataset.key; }).map(function (c) { return c.dataset.key; });
+    var wait = touchedAt + 2000 - Date.now();
+    if (keys.join('|') !== had.join('|') && wait > 0 && box._ready) {
+      clearTimeout(needLater); needLater = setTimeout(renderNeed, wait + 30);
+      items = items.filter(function (it) { return had.indexOf(it.key) >= 0; });
+      Array.prototype.forEach.call(box.children, function (c) {   // one that went away stays until the wait ends
+        if (c.dataset.key && keys.indexOf(c.dataset.key) < 0) { items.push({ key: c.dataset.key, html: c._h }); }
+      });
+      items.sort(function (x, y) { return had.indexOf(x.key) - had.indexOf(y.key); });
+    }
+    if (ov) { box._ready = true; }
     patch(box, items, true);
   }
   function needCard(key, a, s, title, sub, btn) {
