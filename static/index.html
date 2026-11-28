@@ -906,9 +906,10 @@ html { --z: 1; }
     if (p && p.stage === 'queued') { return { s: 'queue', word: 'build waiting', pos: 0 }; }
     if (a.state === 'retrying') { return { s: 'retry', word: 'retrying' }; }
     if (a.state === 'failed') { return { s: 'failed', word: 'failed' }; }
+    // Not answering comes first: an app that is down is the bigger news, even when its newest build failed too.
+    if (a.state === 'down') { return { s: 'down', word: 'not answering' }; }
     // Its newest build failed: still live on the old version, but the header counts it as failed, so the dial says so too.
     if (buildFailed(a.name)) { return { s: 'failed', word: 'build failed', chip: ['Build failed', 'red'] }; }
-    if (a.state === 'down') { return { s: 'down', word: 'not answering' }; }
     if (a.state === 'paused') { return { s: 'paused', word: 'paused' }; }
     return { s: 'live', word: 'live' };
   }
