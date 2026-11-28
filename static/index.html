@@ -392,6 +392,10 @@ input.sw:disabled { opacity:.45; cursor:default; }
   display:grid; place-items:center; background:var(--primary); color:var(--on-primary); box-shadow:0 0 0 3px var(--bg), 0 2px 4px rgba(0,0,0,.18), 0 12px 28px -8px rgba(0,0,0,.5);
   opacity:0; transform:scale(.9); transition:opacity .2s, transform .2s; pointer-events:none; }
 .back.on { opacity:1; transform:none; pointer-events:auto; }
+/* scrolled down the page, Back steps aside below the screen's edge so it never covers a row; scrolling up, or the top
+   or the end of the page (which leaves room for it), brings it back */
+.back.on.away { opacity:0; transform:translateY(calc(100% + 70px + env(safe-area-inset-bottom))); pointer-events:none;
+  transition:transform .24s cubic-bezier(.4,0,.6,1), opacity .2s ease-in; }
 .back svg.i { width:24px; height:24px; stroke-width:2.4; }
 .back:active { transform:scale(.93); transition-duration:60ms; }
 
@@ -1346,7 +1350,7 @@ html { --z: 1; }
     closeSheet(true);
     pageApp = name; confirmOff = ''; checks = {}; openRel = '';
     var pg = $('page');
-    pg.scrollTop = 0; $('pbody')._h = null; renderPage(); loadDetail(name);
+    pg.scrollTop = 0; awayY = 0; $('back').classList.remove('away'); $('pbody')._h = null; renderPage(); loadDetail(name);
     address('/?app=' + encodeURIComponent(name));
     pg.hidden = false; pg.classList.toggle('instant', !!instant);
     document.documentElement.classList.add('paged');
@@ -1365,6 +1369,17 @@ html { --z: 1; }
     setTimeout(done, still.matches ? 260 : 420);
   }
   $('back').addEventListener('click', closePage);
+  // Scrolled down, Back steps aside so it never sits on a row; scrolling back up, or the top or the end, brings it back.
+  var awayY = 0;
+  $('page').addEventListener('scroll', function () {
+    var pg = $('page'), y = pg.scrollTop, end = pg.scrollHeight - pg.clientHeight, bk = $('back');
+    var away = bk.classList.contains('away');
+    if (y < 40 || y > end - 40) { away = false; awayY = y; }
+    else if (y - awayY > 12) { away = true; awayY = y; }
+    else if (awayY - y > 12) { away = false; awayY = y; }
+    else if (away ? y > awayY : y < awayY) { awayY = y; }
+    bk.classList.toggle('away', away);
+  }, { passive: true });
 
   // ---------- sheets: Settings and adding an app ----------
   function makeSheet(title, left, right, bodyId, bodyHTML) {
