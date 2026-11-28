@@ -153,7 +153,9 @@ func AuthURL(r *http.Request) string {
 
 // Serve serves m on ln, as http.Serve does.
 func Serve(ln net.Listener, m *Mux) error {
-	return (&http.Server{Handler: m}).Serve(ln)
+	// No WriteTimeout: a slow download of a big page must not be cut off. Headers and idle
+	// connections are bounded, so a stalled visitor cannot hold connections open for ever.
+	return (&http.Server{Handler: m, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 2 * time.Minute}).Serve(ln)
 }
 
 // NewServer is an http.Server for addr serving m; set its timeouts before starting it.
