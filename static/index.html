@@ -957,9 +957,10 @@ html { --z: 1; }
 
   // ---------- what needs the owner ----------
   // A card coming or going above the board moves every tile; while a finger is on the page (and 2 s after),
-  // the change waits, so a tap never lands on the tile that slid under it.
+  // the change waits, so a tap never lands on the tile that slid under it. A mouse click never starts the wait
+  // (with a cursor the wait only gets in the way); a finger or scrolling does.
   var touchedAt = 0, needLater = 0;
-  ['pointerdown', 'touchstart', 'wheel'].forEach(function (t) { document.addEventListener(t, function () { touchedAt = Date.now(); }, { passive: true, capture: true }); });
+  ['pointerdown', 'touchstart', 'wheel'].forEach(function (t) { document.addEventListener(t, function (e) { if (e.pointerType === 'mouse') { return; } touchedAt = Date.now(); }, { passive: true, capture: true }); });
   $('main').addEventListener('scroll', function () { touchedAt = Date.now(); }, { passive: true });
   window.addEventListener('scroll', function () { touchedAt = Date.now(); }, { passive: true });
   function renderNeed() {
