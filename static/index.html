@@ -302,6 +302,7 @@ html.ios-app .pw { padding-top:calc(18px + max(env(safe-area-inset-top), var(--s
 .box { background:var(--surface); border-radius:24px; box-shadow:var(--shadow); padding:8px 14px; }
 .fail { padding:14px; display:flex; flex-direction:column; gap:10px; border-left:4px solid var(--t); }
 .fail .hd { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; }
+.fail .hd .bt { flex:1; min-width:0; font-size:16px; line-height:21px; color:var(--ink); }
 
 /* the release ladder: newest on top, the live one a big filled node */
 .ladder { position:relative; padding:4px 0; }
@@ -902,10 +903,13 @@ html { --z: 1; }
     if (p && p.stage === 'queued') { return { s: 'queue', word: 'build waiting', pos: 0 }; }
     if (a.state === 'retrying') { return { s: 'retry', word: 'retrying' }; }
     if (a.state === 'failed') { return { s: 'failed', word: 'failed' }; }
+    // Its newest build failed: still live on the old version, but the header counts it as failed, so the dial says so too.
+    if (buildFailed(a.name)) { return { s: 'failed', word: 'build failed', chip: ['Build failed', 'red'] }; }
     if (a.state === 'down') { return { s: 'down', word: 'not answering' }; }
     if (a.state === 'paused') { return { s: 'paused', word: 'paused' }; }
     return { s: 'live', word: 'live' };
   }
+  function buildFailed(n) { return ((ov && ov.pushes) || []).filter(function (q) { return q.name === n && q.stage === 'build_failed'; })[0]; }
   function markOf(st) {
     switch (st.s) {
       case 'queue': return st.pos ? '<span class="mk num">' + esc(st.pos) + '</span>' : '<span class="mk">' + I.clock + '</span>';
@@ -1184,7 +1188,7 @@ html { --z: 1; }
     var a = appByName(name), d = detail[name] || {}, out = [];
     if (d.app && !a) { a = d.app; }
     if (!a) { return '<div class="empty" style="min-height:calc(60vh / var(--z, 1))">' + I.warn + '<b id="page-title">' + (d.failed ? esc(d.failed) : 'Loading') + '</b></div>'; }
-    var st = stateOf(a), sc = STATECHIP[st.s] || STATECHIP.live, self = a.name === 'deploy', k = 'page:' + a.name;
+    var st = stateOf(a), sc = st.chip || STATECHIP[st.s] || STATECHIP.live, self = a.name === 'deploy', k = 'page:' + a.name;
     out.push('<div class="ph">' + dialHTML(a, st) + '<h2 id="page-title">' + esc(label(a.name)) + '</h2><span class="big mono">' + esc(a.version || 'None') + '</span>'
       + '<span class="row"><span class="chip ' + sc[1] + ' dot">' + esc(sc[0]) + '</span>' + (a.deployed_at ? '<span class="fig">' + I.clock + esc(ago(a.deployed_at)) + '</span>' : '') + '</span></div>');
 
@@ -1208,6 +1212,11 @@ html { --z: 1; }
       out.push('<div class="box fail t-' + (a.state === 'retrying' ? 'retry' : 'failed') + '"><div class="hd"><span class="chip ' + (a.state === 'retrying' ? 'amber' : 'red') + '">' + I.x + esc((f.version || ver(f.tag)) + ' failed') + '</span>'
         + (f.attempts ? '<span class="fig">' + I.retry + esc(f.attempts) + '</span>' : '') + (a.state === 'retrying' && f.next_retry ? '<span class="fig">' + I.clock + esc(hm(f.next_retry)) + '</span>' : '') + '</div>'
         + (f.why ? '<div class="err">' + I.warn + '<span>' + esc(f.why) + '</span></div>' : '') + (cur && cur.tag === f.tag ? stripHTML(cur) : '') + '</div>');
+    } else if (buildFailed(a.name)) {
+      var bf = buildFailed(a.name);
+      out.push('<div class="box fail t-failed"><div class="hd"><b class="bt">' + esc(bf.title || 'The newest change') + '</b>'
+        + (bf.url ? '<a class="btn small line" href="' + esc(bf.url) + '" target="_blank" rel="noopener">' + I.log + 'Log</a>' : '') + '</div>'
+        + (bf.step ? '<div class="err">' + I.warn + '<span>' + esc('Stopped at ' + bf.step) + '</span></div>' : '') + '</div>');
     } else if (a.state === 'paused' && a.held) {
       out.push('<div class="box fail t-paused"><div class="hd"><span class="chip grey">' + I.pause + esc('Held at ' + (a.held_version || ver(a.held))) + '</span>'
         + (a.behind && a.latest ? '<span class="fig">' + I.up + esc(ver(a.latest)) + '</span>' : '') + '</div></div>');
