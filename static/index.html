@@ -322,6 +322,8 @@ button.rh:active { background:var(--surface-2); transition-duration:60ms; }
 .rung.never .nd i { width:10px; height:10px; background:var(--rail); box-shadow:0 0 0 4px var(--surface); }
 .rung .tx { flex:1; min-width:0; display:flex; flex-direction:column; gap:1px; }
 .rung .tx .mono { font-size:17px; font-weight:700; }
+.rung .vl { display:flex; align-items:baseline; flex-wrap:wrap; gap:0 8px; }
+.rung .also { font-size:14px; font-weight:600; color:var(--soft); letter-spacing:0; font-variant-numeric:tabular-nums; }
 .rung.cur .tx .mono { color:var(--tint); font-size:19px; }
 .rung .tx span.t { font-size:14px; line-height:19px; color:var(--soft); letter-spacing:0; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
 .rung.open .tx span.t { display:block; color:var(--ink); }
@@ -1247,6 +1249,12 @@ html { --z: 1; }
     var oldest = rel.length ? tagNum(rel[rel.length - 1].tag) : -1;
     (d.runs || []).forEach(function (r) { if (r.tag && !tags[r.tag] && !tags['n' + tagNum(r.tag)] && r.outcome !== 'live' && r.outcome !== 'running' && tagNum(r.tag) > oldest) { tags[r.tag] = true; rel.push({ tag: r.tag, version: r.version, never: true, at: (r.started_at || r.queued_at) / 1000 }); tags[r.tag] = tags['n' + tagNum(r.tag)] = true; } });
     rel.sort(function (x, y) { return tagNum(y.tag) - tagNum(x.tag); });
+    // A release overtaken in the line by a newer one was never installed on its own: its change went live with
+    // the next one, so that rung says so ("with v103") instead of leaving a gap in the numbers.
+    rel.forEach(function (m, i) {
+      var below = rel[i + 1], hi = tagNum(m.tag) - 1, lo = below ? tagNum(below.tag) + 1 : hi + 1;
+      if (!m.never && below && hi >= lo && hi - lo < 9) { m.with = lo === hi ? 'with v' + hi : 'with v' + lo + ' to v' + hi; }
+    });
     if (rel.length) {
       var lastDay = null;
       var rungs = rel.map(function (m) {
@@ -1255,9 +1263,9 @@ html { --z: 1; }
         var isCur = m.tag === a.tag, can = !m.never && !isCur && !self && a.tag && tagNum(m.tag) < tagNum(a.tag), c = checks[a.name + ':' + m.tag];
         var v = m.version || ver(m.tag), open = openRel === a.name + ':' + m.tag, shown = open || shutRel === a.name + ':' + m.tag, nt = notes[a.name + '@' + shaOf(m.tag)];
         var title = m.never ? 'Never live' : (nt && nt.title) || m.title || '';
-        var body = '<span class="nd"><i></i></span><span class="tx"><span class="mono">' + esc(v) + '</span>' + (title ? '<span class="t">' + esc(title) + '</span>' : '') + '</span>'
+        var body = '<span class="nd"><i></i></span><span class="tx"><span class="vl"><span class="mono">' + esc(v) + '</span>' + (m.with ? '<span class="also">' + esc(m.with) + '</span>' : '') + '</span>' + (title ? '<span class="t">' + esc(title) + '</span>' : '') + '</span>'
           + '<span class="end">' + (m.at ? '<span class="fig">' + esc(hm(m.at)) + '</span>' : '') + I.chev + '</span>';
-        var head = '<button type="button" class="rh" data-act="rel" data-name="' + esc(a.name) + '" data-tag="' + esc(m.tag) + '" aria-expanded="' + open + '" aria-label="' + esc(v + (title ? ', ' + title : '')) + '">' + body + '</button>';
+        var head = '<button type="button" class="rh" data-act="rel" data-name="' + esc(a.name) + '" data-tag="' + esc(m.tag) + '" aria-expanded="' + open + '" aria-label="' + esc(v + (m.with ? ' ' + m.with : '') + (title ? ', ' + title : '')) + '">' + body + '</button>';
         var q = '';
         if (shown) {
           var note = !nt || nt.busy ? '<p class="wait">Loading the description…</p>' : nt.err ? '<p class="wait">' + esc(nt.err) + '</p>'
