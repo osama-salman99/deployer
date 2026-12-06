@@ -1220,7 +1220,9 @@ html { --z: 1; }
     var moving1 = a.state === 'deploying' || a.state === 'queued';
     trio.push(roundBtn(k + ':install', 'install', a.name, need ? I.up : I.retry, need ? 'Update' : 'Reinstall', need ? 'Updating' : 'Starting', need, moving1 || !a.enabled));
     if (!self) {
-      if (a.state === 'paused') { trio.push(roundBtn(k + ':resume', 'resume', a.name, I.play, 'Resume', 'Resuming', !need)); }
+      // Resume leaves a hold (and installs what waits), so it is never the highlighted button: drawn as the
+      // main one, it was tapped right after a rollback and undid it.
+      if (a.state === 'paused') { trio.push(roundBtn(k + ':resume', 'resume', a.name, I.play, 'Resume', 'Resuming', false)); }
       else { trio.push(roundBtn(k + ':pause', 'pause', a.name, I.pause, 'Pause', 'Pausing', false, !a.enabled)); }
     }
     if (a.public_url) { trio.push('<a class="rb" href="' + esc(a.public_url) + '" target="_blank" rel="noopener"><span class="o">' + I.ext + '</span>Open</a>'); }
@@ -1242,7 +1244,7 @@ html { --z: 1; }
         + (bf.step ? '<div class="err">' + I.warn + '<span>' + esc('Stopped at ' + bf.step) + '</span></div>' : '') + '</div>');
     } else if (a.state === 'paused' && a.held) {
       out.push('<div class="box fail t-paused"><div class="hd"><span class="chip grey">' + I.pause + esc('Held at ' + (a.held_version || ver(a.held))) + '</span>'
-        + (a.behind && a.latest ? '<span class="fig">' + I.up + esc(ver(a.latest)) + '</span>' : '') + '</div></div>');
+        + (a.waiting ? '<span class="fig">' + I.up + esc(a.waiting + ' waits') + '</span>' : '') + '</div></div>');
     }
 
     // The release ladder: newest on top; tap an earlier one to go back to it.

@@ -148,7 +148,7 @@ func idle(name string) func() bool {
 	}
 }
 
-func TestRollbackHoldsTheAppUntilSomeoneInstalls(t *testing.T) {
+func TestRollbackHoldsTheAppUntilResume(t *testing.T) {
 	s := rollbackSetup(t)
 	stubGitHubDiff(t, []fakeFile{{"src/main/resources/static/index.html", "modified", "+x"}}, nil)
 	installed := make(chan string, 4)
@@ -178,18 +178,31 @@ func TestRollbackHoldsTheAppUntilSomeoneInstalls(t *testing.T) {
 	default:
 	}
 
-	// Installing the newest by hand lifts the hold.
+	// Reinstall by hand puts the held release on again and keeps the hold: it once
+	// installed the newest and undid the rollback.
 	prevFetch := fetchRelease
 	fetchRelease = func(repo, tag string) (ghRelease, error) { return ghRelease{TagName: "v52-fff"}, nil }
 	t.Cleanup(func() { fetchRelease = prevFetch })
 	if err := Install(s.Name); err != nil {
 		t.Fatalf("install: %v", err)
 	}
+	if got := <-installed; got != "v50-ccc" {
+		t.Fatalf("reinstall on a held app put on %q, want v50-ccc", got)
+	}
+	waitFor(t, "the reinstall to finish", idle(s.Name))
+	if heldTag(s) != "v50-ccc" || deployedTag(s) != "v50-ccc" {
+		t.Fatalf("after a reinstall the app is held at %q running %q, want both v50-ccc", heldTag(s), deployedTag(s))
+	}
+
+	// Resume lifts the hold and puts the newest on.
+	if err := Resume(s.Name); err != nil {
+		t.Fatalf("resume: %v", err)
+	}
 	if heldTag(s) != "" {
-		t.Fatal("installing the newest by hand left the hold on")
+		t.Fatal("resume left the hold on")
 	}
 	if got := <-installed; got != "v52-fff" {
-		t.Fatalf("install put on %q, want v52-fff", got)
+		t.Fatalf("resume put on %q, want v52-fff", got)
 	}
 	waitFor(t, "the install to finish", idle(s.Name))
 }

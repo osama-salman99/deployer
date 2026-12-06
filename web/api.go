@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -120,6 +121,11 @@ func handleAppAction(w http.ResponseWriter, r *http.Request) {
 	if !mutating(w, r, method) {
 		return
 	}
+	// Who asked goes in the log, so "why did this app change?" has an answer: a rollback was
+	// once undone by two taps nobody could tell apart from Deploy acting on its own.
+	if action != "settings" {
+		log.Printf("deployer: %s %s asked for from %s", name, action, client(r))
+	}
 	var err error
 	switch action {
 	case "install":
@@ -176,6 +182,33 @@ func handleAppAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusAccepted, map[string]bool{"ok": true})
+}
+
+// client names what sent a request, from its User-Agent, without anything personal.
+func client(r *http.Request) string {
+	ua := r.UserAgent()
+	switch {
+	case strings.Contains(ua, "iPhone"), strings.Contains(ua, "iPad"):
+		return "the page on an iPhone"
+	case strings.HasPrefix(ua, "curl/"):
+		return "a script (curl)"
+	case strings.Contains(ua, "Mozilla/"):
+		return "the page in a browser"
+	case ua == "":
+		return "a client that gave no name"
+	}
+	if i := strings.IndexAny(ua, " /"); i > 0 {
+		ua = ua[:i]
+	}
+	if len(ua) > 24 {
+		ua = ua[:24]
+	}
+	return "a program (" + strings.Map(func(c rune) rune {
+		if c < 0x20 || c > 0x7e {
+			return '?'
+		}
+		return c
+	}, ua) + ")"
 }
 
 func handleAddApp(w http.ResponseWriter, r *http.Request) {

@@ -12,8 +12,8 @@ import (
 )
 
 // Rolling back puts an earlier release that went live back on, and holds the app there:
-// new releases wait (the poller and the webhook skip it) until someone installs one, which
-// lifts the hold. Pausing holds the app at what it runs now, the same way.
+// new releases wait (the poller, the webhook and Reinstall skip them) until someone taps
+// Resume, which lifts the hold. Pausing holds the app at what it runs now, the same way.
 //
 // A rollback is refused when the code between the two releases changed how the app stores
 // its data (an entity, a table, a migration): the older code may not run against the newer
@@ -160,8 +160,11 @@ func Rollback(name, to string) (RollbackPlan, error) {
 	return p, nil
 }
 
-// Install puts the newest release on now: it lifts a pause and forgets a failure, since a
-// person pressing it is saying "try it again".
+// Install puts the newest release on now and forgets a failure, since a person pressing it
+// is saying "try it again". A held app (rolled back or paused) is the exception: there the
+// button reads "Reinstall", so it puts the held release on again and the hold stays. It once
+// installed the newest and lifted the hold, which undid a rollback 26 s after it was made.
+// Resume is the one way to leave a hold.
 func Install(name string) error {
 	if !active() {
 		return ErrWatching
@@ -170,7 +173,11 @@ func Install(name string) error {
 	if !ok {
 		return fmt.Errorf("%w: no app called %s", ErrUnknown, name)
 	}
-	clearHold(s)
+	if h := heldTag(s); h != "" {
+		log.Printf("deployer: %s reinstalling %s (still held there)", s.Name, h)
+		Enqueue(s, h, "install", nil)
+		return nil
+	}
 	clearFailure(s)
 	Enqueue(s, "", "install", nil)
 	return nil

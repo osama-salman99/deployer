@@ -29,6 +29,7 @@ type AppView struct {
 	Failed      *FailedView    `json:"failed"`
 	Held        string         `json:"held"`
 	HeldVersion string         `json:"held_version"`
+	Waiting     string         `json:"waiting,omitempty"` // a newer release that a hold keeps off
 	Copies      string         `json:"copies"`
 	CopiesWhy   string         `json:"copies_why,omitempty"`
 	Slot        string         `json:"slot,omitempty"`
@@ -93,7 +94,11 @@ func appView(s Service, line []Queued, cur *Run) AppView {
 			}
 		}
 	}
-	v.Behind = tag != "" && v.Latest != "" && v.Latest != tag && v.Held == "" && tagNum(v.Latest) > tagNum(tag)
+	newer := tag != "" && v.Latest != "" && v.Latest != tag && tagNum(v.Latest) > tagNum(tag)
+	v.Behind = newer && v.Held == ""
+	if newer && v.Held != "" {
+		v.Waiting = versionOf(v.Latest)
+	}
 	switch {
 	case !s.Enabled:
 		v.State = "off"
