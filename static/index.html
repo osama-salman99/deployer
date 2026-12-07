@@ -553,7 +553,7 @@ html { --z: 1; }
   function secs(t) { return t > 1e11 ? t / 1000 : t; }     // some times come in ms, some in seconds
   var LABELS = { 'vps-health': 'Health', 'orders-app': 'Orders', 'home-app': 'Home', 'media-app': 'Media', 'transport-service': 'Transport',
     'session-controller': 'Sessions', 'mail': 'Mail', 'deploy': 'Deploy', 'milestones': 'Milestones', 'cart': 'Cart', 'care': 'Care',
-    'home-control': 'Home Control', 'gold': 'Gold', 'closet': 'Closet', 'osmosis-auth': 'Login', 'osmosis-index': 'Launcher' };
+    'home-control': 'Home Control', 'gold': 'Gold', 'closet': 'Closet', 'stream': 'Stream', 'osmosis-auth': 'Login', 'osmosis-index': 'Launcher' };
   function label(name) { return LABELS[name] || name; }
   function dur(sec) {
     sec = Math.max(0, Math.round(sec || 0));
