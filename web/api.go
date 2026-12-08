@@ -124,7 +124,7 @@ func handleAppAction(w http.ResponseWriter, r *http.Request) {
 	// Who asked goes in the log, so "why did this app change?" has an answer: a rollback was
 	// once undone by two taps nobody could tell apart from Deploy acting on its own.
 	if action != "settings" {
-		log.Printf("deployer: %s %s asked for from %s", name, action, client(r))
+		log.Printf("deployer: %q %q asked for from %s", name, action, client(r))
 	}
 	var err error
 	switch action {
