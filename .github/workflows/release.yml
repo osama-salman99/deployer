@@ -36,7 +36,7 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          go-version: stable
+          go-version-file: go.mod
           # A self-hosted runner keeps Go's caches on its own disk.
           cache: false
 
