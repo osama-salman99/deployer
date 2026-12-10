@@ -14,7 +14,7 @@ import (
 func checksumService(t *testing.T) Service {
 	t.Helper()
 	dir := t.TempDir()
-	s := Service{Name: "cart", Repo: "osama-salman99/cart", Kind: KindJar, Target: filepath.Join(dir, "app.jar"),
+	s := Service{Name: "notes", Repo: "someone/notes", Kind: KindJar, Target: filepath.Join(dir, "app.jar"),
 		AssetPattern: `cart-.*\.jar$`, Enabled: true}
 	write(t, s.Target, "the running jar")
 	return s
@@ -91,7 +91,7 @@ func TestARunRecordsItsStepsAndWhy(t *testing.T) {
 
 	stubDeployOnce(t, func(int) error {
 		end := step("health", "Wait for answer")
-		err := errors.New("verify: cart did not become healthy within 1m30s")
+		err := errors.New("verify: notes did not become healthy within 1m30s")
 		end(err, "")
 		return err
 	})

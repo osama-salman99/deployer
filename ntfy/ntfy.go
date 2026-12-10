@@ -1,11 +1,9 @@
-// Package ntfy is the one place the fleet's ntfy alerts are sent from.
+// Package ntfy is the one place Deploy's ntfy alerts are sent from.
 //
 // It exists because three near-identical copies of this POST used to live in the
 // canary, watchdog and deployer packages, and none of them folded the Title
 // header to ASCII. ntfy delivers a non-ASCII Title via a path that silently
-// DROPS the entire message (the fleet-wide "ntfy Title trap" —
-// the Java NtfyClient and the host
-// watch scripts all fold it). No call site trips it today because every current
+// DROPS the entire message. No call site trips it today because every current
 // Title is a static ASCII string, but the first time anyone interpolates a unit
 // name, tag or arrow into a Title, that alert would have vanished with no error.
 // Folding in one shared Send makes the whole class of bug structurally
@@ -15,13 +13,17 @@ package ntfy
 import (
 	"log"
 	"net/http"
+	"os"
 	"strings"
 	"time"
+
+	"github.com/osama-salman99/deployer/site"
 )
 
-// URL is the ntfy topic every fleet alert posts to. A var (not a const) only so
-// a test can point Send at an httptest server; nothing else reassigns it.
-var URL = "REDACTED"
+// URL is the ntfy topic alerts post to when no phone took them, from NTFY_URL (e.g.
+// https://<the ntfy server>/<a topic name nobody would guess>). Empty: no ntfy, the alert is only logged.
+// A var so a test can point Send at an httptest server.
+var URL = os.Getenv("NTFY_URL")
 
 // client has a deadline so a hung ntfy POST can't stall a caller's loop (the
 // watchdog ticker, the deploy path). A var so a test can swap it if needed.
@@ -38,17 +40,21 @@ var Push func(title, message, link string) bool
 // package so an error line is still attributable after unification. Errors are
 // logged, never fatal — a dropped alert must not take down the caller.
 func Send(logPrefix, title, message, tag, priority string) {
-	SendLink(logPrefix, title, message, tag, priority, Home)
+	SendLink(logPrefix, title, message, tag, priority, Home())
 }
 
 // Home is where a tap on an alert opens: Deploy itself, by its full address, since
 // the alert reaches the phone through Health's app.
-const Home = "https://deploy.example.test/"
+func Home() string { return site.URL("deploy", "/") }
 
 // SendLink is Send with the page a tap on the alert opens, for an alert whose
-// fix lives on another page (a full https address on example.test).
+// fix lives on another page (a full https address on the domain).
 func SendLink(logPrefix, title, message, tag, priority, link string) {
 	if Push != nil && Push(title, message, link) {
+		return
+	}
+	if URL == "" {
+		log.Printf("%s: alert not sent (no phone took it and NTFY_URL is not set): %s", logPrefix, asciiHeader(title))
 		return
 	}
 	req, err := http.NewRequest("POST", URL, strings.NewReader(message))

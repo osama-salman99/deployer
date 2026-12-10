@@ -19,7 +19,10 @@
   var tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
   go('/api/week?tz=' + encodeURIComponent(tz) + '&off=' + (-new Date().getTimezoneOffset()));
 })(); } catch (e) {}</script>
-<script src="https://example.test/osmosis-start.js?2"></script>
+<!-- The shared scripts come from the site's main domain: this page's address without its first part
+     (app.example.org loads them from example.org). The page works without them. -->
+<script>window.osmosisRoot = 'https://' + location.hostname.replace(/^[^.]+\./, '');
+document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>');</script>
 <script>
 /* In its first frame as a home-screen app, iOS reports no status bar (a top safe area of 0) and then moves the page down
    by it. The page keeps the height this phone reported last time and uses it from the first frame, so nothing jumps. */
@@ -551,10 +554,13 @@ html { --z: 1; }
   function short(t) { var w = String(t || '').split(/\s+/); return w.length > 9 ? w.slice(0, 8).join(' ') + '…' : String(t || ''); }
   function tagNum(t) { var m = /^v(\d+)/.exec(t || ''); return m ? +m[1] : -1; }
   function secs(t) { return t > 1e11 ? t / 1000 : t; }     // some times come in ms, some in seconds
-  var LABELS = { 'vps-health': 'Health', 'orders-app': 'Orders', 'home-app': 'Home', 'media-app': 'Media', 'transport-service': 'Transport',
-    'session-controller': 'Sessions', 'mail': 'Mail', 'deploy': 'Deploy', 'milestones': 'Milestones', 'cart': 'Cart', 'care': 'Care',
-    'home-control': 'Home Control', 'gold': 'Gold', 'closet': 'Closet', 'stream': 'Stream', 'osmosis-auth': 'Login', 'osmosis-index': 'Launcher' };
-  function label(name) { return LABELS[name] || name; }
+  // An app's name on the page: its own label if it has one, else made from its short name
+  // ("transport-service" reads Transport, "home-control" Home Control).
+  function nice(name) {
+    return String(name || '').replace(/-(app|service)$/, '').split('-')
+      .map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(' ');
+  }
+  function label(name) { var a = appByName(name); return (a && a.label) || nice(name); }
   function dur(sec) {
     sec = Math.max(0, Math.round(sec || 0));
     if (sec < 60) { return sec + ' s'; }
@@ -634,7 +640,7 @@ html { --z: 1; }
   // Health serves every app's logo for the launcher, marked so the phone draws the copy it has at once and checks it
   // afterwards; the apps' own logo addresses are marked never to keep, which cost 15 downloads per opening.
   // If Health has no copy (an app newer than its list), the tile falls back to the app's own logo, then its letter.
-  var ICONS_AT = 'https://health.example.test/icons/', ownOf = {};
+  var ICONS_AT = osmosisRoot.replace('https://', 'https://health.') + '/icons/', ownOf = {};
   window.iconFailed = function (img) {
     var own = img.getAttribute('data-own');
     if (own) { img.removeAttribute('data-own'); img.src = own; return; }
@@ -724,7 +730,7 @@ html { --z: 1; }
     var why = { out: 'Sign in to see live data', off: 'Nothing was changed', down: 'Trying again' }[c] || '';
     $('conn-what').textContent = what; $('conn-why').textContent = why;
     $('signin').hidden = c !== 'out';
-    if (c === 'out') { $('signin').href = 'https://auth.example.test/?next=' + encodeURIComponent(location.href); }
+    if (c === 'out') { $('signin').href = osmosisRoot.replace('https://', 'https://auth.') + '/?next=' + encodeURIComponent(location.href); }
     bar.classList.toggle('red', c === 'down');
     bar.hidden = c === 'ok';
     document.body.classList.toggle('conn-on', c !== 'ok');
@@ -1345,6 +1351,7 @@ html { --z: 1; }
       + fld('public_url', 'Address', dft.public_url, 'url', 'https://…')
       + fld('health_url', 'Health check', dft.health_url, 'url', 'http://127.0.0.1:…')
       + '<div class="two">' + fld('health_wait_sec', 'Start time (s)', dft.health_wait_sec || '', 'number', '60') + fld('upstream', 'First copy', dft.upstream, 'text', '127.0.0.1:8310') + '</div>'
+      + fld('label', 'Name', dft.label || '', 'text', nice(a.name))
       + fld('repo', 'GitHub repo', dft.repo, 'text', 'owner/name')
       + '<div class="two">' + sel('kind', 'Kind', dft.kind, ['jar', 'binary', 'tarball']) + fld('unit', 'Service', dft.unit, 'text', 'name.service') + '</div>'
       + fld('target', 'Installed at', dft.target, 'text', '/opt/…')
@@ -1489,15 +1496,17 @@ html { --z: 1; }
     if (box._h !== html) { morph(box, frag(html)); box._h = html; }
     box.querySelectorAll('input[type=checkbox]').forEach(function (c) { c.checked = c.hasAttribute('checked'); });
   }
-  // Adding an app: the few fields that matter, the rest filled in from the name.
+  // Adding an app: the few fields that matter, the rest filled in from the name. A new
+  // app's repo is taken to sit beside Deploy's own.
+  function ownerOf() { var d = appByName('deploy'), r = (d && d.repo) || ''; return r.indexOf('/') > 0 ? r.slice(0, r.indexOf('/') + 1) : ''; }
   function openAdd() {
     var el = makeSheet('Add an app', '<button type="button" class="tb l" data-close="1">Cancel</button>', '<button type="button" class="tb r" data-act="addsave">Add</button>', 'add-body',
       '<form class="form" data-form="add" autocomplete="off">'
-      + fld('name', 'Short name', '', 'text', 'cart') + fld('repo', 'GitHub repo', 'osama-salman99/', 'text', 'owner/name')
-      + '<div class="two">' + sel('kind', 'Kind', 'jar', ['jar', 'binary', 'tarball']) + fld('unit', 'Service', '', 'text', 'cart@.service') + '</div>'
-      + fld('target', 'Installed at', '', 'text', '/opt/cart/app.jar') + fld('asset_pattern', 'Release file', '', 'text', 'cart-.*\\.jar$')
-      + fld('health_url', 'Health check', '', 'url', 'http://127.0.0.1:8281/actuator/health') + fld('public_url', 'Address', '', 'url', 'https://cart.example.test')
-      + '<div class="two">' + fld('upstream', 'First copy', '', 'text', '127.0.0.1:8280') + fld('health_wait_sec', 'Start time (s)', '', 'number', '60') + '</div>'
+      + fld('name', 'Short name', '', 'text', 'notes') + fld('repo', 'GitHub repo', ownerOf(), 'text', 'owner/name')
+      + '<div class="two">' + sel('kind', 'Kind', 'jar', ['jar', 'binary', 'tarball']) + fld('unit', 'Service', '', 'text', 'notes@.service') + '</div>'
+      + fld('target', 'Installed at', '', 'text', '/opt/notes/app.jar') + fld('asset_pattern', 'Release file', '', 'text', 'notes-.*\\.jar$')
+      + fld('health_url', 'Health check', '', 'url', 'http://127.0.0.1:8081/actuator/health') + fld('public_url', 'Address', '', 'url', osmosisRoot.replace('https://', 'https://notes.'))
+      + '<div class="two">' + fld('upstream', 'First copy', '', 'text', '127.0.0.1:8080') + fld('health_wait_sec', 'Start time (s)', '', 'number', '60') + '</div>'
       + tog('slots', 'Zero downtime', 'Two copies, switched when healthy', true, false) + tog('enabled', 'Install new releases', '', true, false)
       + '<div class="err" id="add-err" hidden></div></form>');
     var nm = el.querySelector('input[name=name]');
@@ -1505,8 +1514,8 @@ html { --z: 1; }
       var n = nm.value.trim().toLowerCase(), f = el.querySelector('form');
       if (!n) { return; }
       var put = function (k, v) { var i = f.elements[k]; if (i && !i.dataset.touched) { i.value = v; } };
-      put('repo', 'osama-salman99/' + n); put('unit', n + '@.service'); put('target', '/opt/' + n + '/app.jar'); put('asset_pattern', n + '-.*\\.jar$');
-      put('public_url', 'https://' + n + '.example.test');
+      put('repo', ownerOf() + n); put('unit', n + '@.service'); put('target', '/opt/' + n + '/app.jar'); put('asset_pattern', n + '-.*\\.jar$');
+      put('public_url', osmosisRoot.replace('https://', 'https://' + n + '.'));
     });
     el.querySelectorAll('input').forEach(function (i) { if (i.name !== 'name') { i.addEventListener('input', function () { i.dataset.touched = '1'; }); } });
     nm.focus();

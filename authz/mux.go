@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/osama-salman99/deployer/site"
 )
 
 // The only place in Deploy that registers routes, builds a ServeMux or starts an HTTP
@@ -115,7 +117,7 @@ func (m *Mux) noAccess(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "no access"})
 		return
 	}
-	signOut := "https://auth.example.test/logout?next=" + url.QueryEscape(thisURL(r))
+	signOut := site.URL("auth", "/logout?next=") + url.QueryEscape(thisURL(r))
 	if m.NoAccessPage != nil {
 		m.NoAccessPage(w, r, signOut)
 		return
@@ -148,7 +150,7 @@ func thisURL(r *http.Request) string {
 
 // AuthURL is the central sign-in, carrying ?next back to the current page.
 func AuthURL(r *http.Request) string {
-	return "https://auth.example.test/?next=" + url.QueryEscape(thisURL(r))
+	return site.URL("auth", "/?next=") + url.QueryEscape(thisURL(r))
 }
 
 // Serve serves m on ln, as http.Serve does.
@@ -180,9 +182,6 @@ var (
 // signs in) and AUTH_ME_URL, which few will ever set.
 func fromEnv() *settings {
 	owner := os.Getenv("ADMIN_USERNAME")
-	if owner == "" {
-		owner = "owner"
-	}
 	me := os.Getenv("AUTH_ME_URL")
 	if me == "" {
 		me = "http://127.0.0.1:8209/api/me"

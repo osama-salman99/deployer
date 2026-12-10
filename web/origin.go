@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"github.com/osama-salman99/deployer/authz"
+
+	"github.com/osama-salman99/deployer/site"
 )
 
 // Who may use which route is decided in package authz, where every route is registered.
@@ -14,9 +16,9 @@ import (
 
 // sameOriginOnly refuses a browser cross-context request to a state-mutating route
 // and reports whether the request may proceed. The SSO cookie is SameSite=Lax, which
-// blocks true third-party requests but NOT same-site ones — and home.example.test is
-// intentionally public and same-site with the admin surfaces, so a script or an XSS on
-// any *.example.test page could fire a request here with the Lax cookie attached. A
+// blocks true third-party requests but NOT same-site ones — and a public page on the same
+// domain is same-site with the admin surfaces, so a script or an XSS on any page under
+// the domain could fire a request here with the Lax cookie attached. A
 // "simple" POST whose target rides in the URL path (e.g. /api/app/<name>/install, body
 // ignored) triggers no CORS preflight, so Lax alone does not protect it. The config
 // page's own fetches are Sec-Fetch-Site: same-origin and non-browser callers send no
@@ -24,7 +26,7 @@ import (
 // An older browser that leaves Sec-Fetch-Site out still names its page in Origin, so a
 // foreign (or "null") Origin is refused too.
 // (Applied to mutating routes only, never to GET: same-site top-level navigations —
-// clicking through to deploy.example.test from the launcher — are legitimate.)
+// clicking through to Deploy from the launcher — are legitimate.)
 func sameOriginOnly(w http.ResponseWriter, r *http.Request) bool {
 	sfs := r.Header.Get("Sec-Fetch-Site")
 	if (sfs != "" && sfs != "same-origin") || (sfs == "" && foreignOrigin(r)) {
@@ -54,18 +56,18 @@ func foreignOrigin(r *http.Request) bool {
 // handleLogout clears the shared cookie (global logout) and returns to the central login.
 func handleLogout(w http.ResponseWriter, r *http.Request) {
 	clearSSO(w, r)
-	http.Redirect(w, r, "https://auth.example.test/", http.StatusSeeOther)
+	http.Redirect(w, r, site.URL("auth", "/"), http.StatusSeeOther)
 }
 
 // The shared single-sign-on cookie, minted by osmosis-auth and checked in package authz.
-const ssoDomain = ".example.test"
+func ssoDomain() string { return "." + site.Domain() }
 
 // clearSSO expires the shared cookie on the parent domain (global logout).
 func clearSSO(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     authz.CookieName,
 		Value:    "",
-		Domain:   ssoDomain,
+		Domain:   ssoDomain(),
 		Path:     "/",
 		HttpOnly: true,
 		Secure:   authz.IsTLS(r),

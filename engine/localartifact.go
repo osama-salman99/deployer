@@ -23,8 +23,8 @@ import (
 // runner keeps of each finished jar for an hour (root-only).
 var localArtifactDirs = func(repo string) []string {
 	return []string{
-		"/opt/build-runner/runner*/_work/" + repo + "/" + repo + "/build/libs",
-		"/var/lib/build-runner/artifacts/" + repo,
+		envOr("BUILD_RUNNER_DIR", "/opt/build-runner") + "/runner*/_work/" + repo + "/" + repo + "/build/libs",
+		envOr("BUILD_RUNNER_KEEP", "/var/lib/build-runner/artifacts") + "/" + repo,
 	}
 }
 

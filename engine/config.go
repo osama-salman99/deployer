@@ -28,11 +28,28 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/osama-salman99/deployer/site"
 )
+
+// DataDir holds Deploy's own files: its config, its records and its binary. DEPLOY_DIR
+// overrides the usual /opt/deploy.
+var DataDir = envOr("DEPLOY_DIR", "/opt/deploy")
+
+func envOr(k, dflt string) string {
+	if v := os.Getenv(k); v != "" {
+		return v
+	}
+	return dflt
+}
+
+// SelfRepo is the GitHub repo Deploy itself is released from (owner/name), set by main.
+// The landing page's repo is taken to sit beside it.
+var SelfRepo = ""
 
 // configPath is a var only so tests can point it at a temp file. Health and the build
 // runner's dispatcher read this file too, so its fields never change name.
-var configPath = "/opt/deploy/deploy-config.json"
+var configPath = DataDir + "/deploy-config.json"
 
 // How an app's release file is installed.
 const (
@@ -44,13 +61,14 @@ const (
 // Service is one app Deploy installs.
 type Service struct {
 	Name         string `json:"name"`
-	Repo         string `json:"repo"`          // owner/name on GitHub
-	Unit         string `json:"unit"`          // systemd unit; empty = nothing to restart
-	Kind         string `json:"kind"`          // jar, binary or tarball
-	Target       string `json:"target"`        // the file it runs, or the directory a tarball unpacks into
-	AssetPattern string `json:"asset_pattern"` // regex matched against the release's file names
-	HealthURL    string `json:"health_url"`    // asked after a start; must answer below 500
-	PublicURL    string `json:"public_url"`    // where a person opens it
+	Repo         string `json:"repo"`            // owner/name on GitHub
+	Unit         string `json:"unit"`            // systemd unit; empty = nothing to restart
+	Kind         string `json:"kind"`            // jar, binary or tarball
+	Target       string `json:"target"`          // the file it runs, or the directory a tarball unpacks into
+	AssetPattern string `json:"asset_pattern"`   // regex matched against the release's file names
+	HealthURL    string `json:"health_url"`      // asked after a start; must answer below 500
+	PublicURL    string `json:"public_url"`      // where a person opens it
+	Label        string `json:"label,omitempty"` // the name the page shows; empty: made from Name
 	// HealthWaitSec is how long the app gets to answer after a start before the deploy
 	// calls it dead and puts the old version back. 0 = healthWait.
 	HealthWaitSec int  `json:"health_wait_sec"`
@@ -59,8 +77,8 @@ type Service struct {
 	// the new one answers (slots.go). Upstream is copy a's address.
 	Slots    bool   `json:"slots,omitempty"`
 	Upstream string `json:"upstream,omitempty"`
-	// Handover is for an app whose two copies must never act at once (Home Control: only
-	// one may talk to the lights); the old copy lets go before the new one takes over.
+	// Handover is for an app whose two copies must never act at once (say, only one may
+	// talk to a device); the old copy lets go before the new one takes over.
 	Handover bool `json:"handover,omitempty"`
 }
 
@@ -213,15 +231,19 @@ const selfUnit = "deploy.service"
 func selfAssetPattern() string { return `^deploy-linux-` + runtime.GOARCH + `$` }
 
 func defaultConfig() Config {
+	owner := ""
+	if i := strings.Index(SelfRepo, "/"); i > 0 {
+		owner = SelfRepo[:i+1]
+	}
 	return Config{
 		WatchdogEnabled: true,
 		Services: []Service{
-			{Name: "deploy", Repo: "osama-salman99/deployer", Unit: selfUnit,
-				Kind: KindBinary, Target: "/opt/deploy/deploy", AssetPattern: selfAssetPattern(),
-				HealthURL: "http://127.0.0.1:8202/version", PublicURL: "https://deploy.example.test", Enabled: true},
-			{Name: "osmosis-index", Repo: "osama-salman99/osmosis-index", Unit: "",
+			{Name: "deploy", Repo: SelfRepo, Unit: selfUnit,
+				Kind: KindBinary, Target: DataDir + "/deploy", AssetPattern: selfAssetPattern(),
+				HealthURL: "http://127.0.0.1:8202/version", PublicURL: site.URL("deploy", ""), Enabled: true},
+			{Name: "osmosis-index", Repo: owner + "osmosis-index", Unit: "",
 				Kind: KindTarball, Target: "/var/www/osmosis", AssetPattern: `\.tar\.gz$`,
-				HealthURL: "https://example.test/version.json", PublicURL: "https://example.test", Enabled: true},
+				HealthURL: site.URL("", "/version.json"), PublicURL: site.URL("", ""), Label: "Launcher", Enabled: true},
 		},
 	}
 }

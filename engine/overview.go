@@ -12,6 +12,7 @@ type AppView struct {
 	Name       string  `json:"name"`
 	Repo       string  `json:"repo"`
 	PublicURL  string  `json:"public_url"`
+	Label      string  `json:"label,omitempty"`
 	Enabled    bool    `json:"enabled"`
 	Tag        string  `json:"tag"`
 	Version    string  `json:"version"`
@@ -58,7 +59,7 @@ func appView(s Service, line []Queued, cur *Run) AppView {
 	p, _ := sampled(s.Name)
 	tag := deployedTag(s)
 	v := AppView{
-		Name: s.Name, Repo: s.Repo, PublicURL: s.PublicURL, Enabled: s.Enabled, Tag: tag,
+		Name: s.Name, Repo: s.Repo, PublicURL: s.PublicURL, Label: s.Label, Enabled: s.Enabled, Tag: tag,
 		Version: versionOf(tag), DeploySec: lastDeploySec(s), Latest: p.latest.Tag, LatestErr: p.latest.Err,
 		Healthy: p.healthy, HasHealth: s.HealthURL != "", UnitState: p.unit, Held: heldTag(s),
 		QueuePos: queuePos(line, s.Name),

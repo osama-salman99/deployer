@@ -331,10 +331,10 @@ func TestAlertsGoThroughHealth(t *testing.T) {
 	old := inboxURL
 	inboxURL = srv.URL
 	defer func() { inboxURL = old }()
-	if !sendToHealth("Deploy failed", "cart", "https://deploy.example.test/apps?app=cart") {
+	if !sendToHealth("Deploy failed", "notes", "https://deploy.example.test/apps?app=notes") {
 		t.Fatal("a phone took it, but sendToHealth said no")
 	}
-	if !strings.Contains(got, `"url":"https://deploy.example.test/apps?app=cart"`) || !strings.HasPrefix(got, "application/json") {
+	if !strings.Contains(got, `"url":"https://deploy.example.test/apps?app=notes"`) || !strings.HasPrefix(got, "application/json") {
 		t.Errorf("inbox got %q", got)
 	}
 	code = http.StatusServiceUnavailable

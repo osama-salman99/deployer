@@ -102,7 +102,7 @@ func TestPrivilegeMatching(t *testing.T) {
 		{guest, "deploy:view", true},
 		{guest, "deploy:edit", false},
 		{guest, "deploy:*", true},
-		{guest, "cart:*", false},
+		{guest, "notes:*", false},
 		{guest, "home:*", false}, // a prefix of another app's prefix is not that app
 		{Principal{Privileges: []string{"*"}}, "deploy:edit", true},
 		{Principal{Owner: true}, "anything:new", true},

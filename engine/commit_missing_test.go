@@ -20,11 +20,11 @@ func TestAnUnknownCommitIsNotFound(t *testing.T) {
 	toServer(t, srv)
 	mu.Lock()
 	prevCfg := cfg
-	cfg = Config{Services: []Service{{Name: "cart", Repo: "o/cart", Enabled: true}}}
+	cfg = Config{Services: []Service{{Name: "notes", Repo: "o/notes", Enabled: true}}}
 	mu.Unlock()
 	t.Cleanup(func() { mu.Lock(); cfg = prevCfg; mu.Unlock() })
 
-	_, err := CommitNote("cart", "abc1234")
+	_, err := CommitNote("notes", "abc1234")
 	if !errors.Is(err, ErrUnknown) {
 		t.Fatalf("unknown commit: err %v, want ErrUnknown", err)
 	}

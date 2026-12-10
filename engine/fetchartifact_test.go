@@ -20,7 +20,7 @@ import (
 const relJar = "cart-1.0.0.jar"
 
 var (
-	released    = []byte("cart v43, as released")
+	released    = []byte("notes v43, as released")
 	releasedSHA = func() string { s := sha256.Sum256(released); return hex.EncodeToString(s[:]) }()
 )
 
@@ -41,8 +41,8 @@ type fetchWorld struct {
 func newFetchWorld(t *testing.T) *fetchWorld {
 	w := &fetchWorld{t: t, sumBody: releasedSHA}
 	root := t.TempDir()
-	w.work = filepath.Join(root, "runner-2", "_work", "cart", "cart", "build", "libs")
-	w.kept = filepath.Join(root, "artifacts", "cart")
+	w.work = filepath.Join(root, "runner-2", "_work", "notes", "notes", "build", "libs")
+	w.kept = filepath.Join(root, "artifacts", "notes")
 	w.out = t.TempDir()
 	os.MkdirAll(w.work, 0o755)
 	os.MkdirAll(w.kept, 0o700)
@@ -83,7 +83,7 @@ func (w *fetchWorld) put(dir string, b []byte) {
 }
 
 func (w *fetchWorld) fetch(pattern string) (ghAsset, string, error) {
-	s := Service{Name: "cart", Repo: "osama-salman99/cart", AssetPattern: pattern}
+	s := Service{Name: "notes", Repo: "someone/notes", AssetPattern: pattern}
 	asset, _, tmp, _, err := fetchArtifact(s, "v43-x", w.out)
 	return asset, tmp, err
 }
@@ -218,14 +218,14 @@ func TestLocalArtifactRefusesUnsafeNames(t *testing.T) {
 	os.MkdirAll(filepath.Join(w.work, "sub"), 0o755)
 	os.WriteFile(filepath.Join(w.work, "sub", relJar), released, 0o644)
 	for _, name := range []string{"", "../outside.jar", "sub/" + relJar} {
-		if got := localArtifact("cart", name, releasedSHA, w.out); got != "" {
+		if got := localArtifact("notes", name, releasedSHA, w.out); got != "" {
 			t.Errorf("looked up unsafe name %q: %s", name, got)
 		}
 	}
 	// Glob characters in a name are refused too, rather than trusted to stay literal.
 	for _, name := range []string{"*.jar", "cart-?.0.0.jar", "[c]art-1.0.0.jar"} {
 		os.WriteFile(filepath.Join(w.work, name), released, 0o644)
-		if got := localArtifact("cart", name, releasedSHA, w.out); got != "" {
+		if got := localArtifact("notes", name, releasedSHA, w.out); got != "" {
 			t.Errorf("looked up name with glob characters %q: %s", name, got)
 		}
 	}

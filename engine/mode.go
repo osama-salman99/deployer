@@ -12,7 +12,7 @@ import (
 // ---------- who deploys: Deploy or Health ----------
 //
 // The deployer used to live inside Health. While it moves out, both apps run the same
-// code side by side, and one small file on the VPS says which of them is in charge:
+// code side by side, and one small file on the server says which of them is in charge:
 // "deploy" or "health" (missing or anything else means Health, the old way). It is
 // read at every decision, so flipping it hands over at once, with no restart, and
 // flipping it back undoes that just as fast.
@@ -20,7 +20,7 @@ import (
 // The one not in charge only watches: it reads the config, the releases and the
 // builds as usual, and writes a line to its log for every deploy it would have done
 // ("observe: ..."), so the two can be compared before the switch. It writes nothing
-// on the VPS and sends no alerts.
+// on the server and sends no alerts.
 
 // switchPath is a var only so tests can point it elsewhere.
 var switchPath = "/etc/osmosis/deployer"

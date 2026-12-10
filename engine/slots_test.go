@@ -27,10 +27,10 @@ func slotFixture(t *testing.T, healthy bool) (Service, *[]string) {
 	p, _ := strconv.Atoi(port)
 
 	dir := t.TempDir()
-	s := Service{Name: "media-app", Unit: "media-app@.service", Kind: KindJar,
+	s := Service{Name: "photos", Unit: "photos@.service", Kind: KindJar,
 		Target:        filepath.Join(dir, "app.jar"),
 		HealthURL:     "http://127.0.0.1:" + strconv.Itoa(p-slotOffset) + "/actuator/health",
-		Upstream:      "127.0.0.1:8240",
+		Upstream:      "127.0.0.1:9030",
 		HealthWaitSec: 1, Slots: true}
 
 	var calls []string
@@ -65,12 +65,12 @@ func newJar(t *testing.T) string {
 // Everyone else sees the copy that is serving: its unit and its ports.
 func TestLiveFollowsTheServingCopy(t *testing.T) {
 	s, _ := slotFixture(t, true)
-	s.HealthURL = "http://localhost:8241/actuator/health"
-	if got := live(s); got.Unit != "media-app@a.service" || got.HealthURL != s.HealthURL || got.Upstream != "127.0.0.1:8240" {
+	s.HealthURL = "http://localhost:9031/actuator/health"
+	if got := live(s); got.Unit != "photos@a.service" || got.HealthURL != s.HealthURL || got.Upstream != "127.0.0.1:9030" {
 		t.Fatalf("with no record copy a should serve, got %+v", got)
 	}
 	os.WriteFile(activeSlotPath(s), []byte("b"), 0o644)
-	if got := live(s); got.Unit != "media-app@b.service" || got.HealthURL != "http://localhost:8246/actuator/health" || got.Upstream != "127.0.0.1:8245" {
+	if got := live(s); got.Unit != "photos@b.service" || got.HealthURL != "http://localhost:9036/actuator/health" || got.Upstream != "127.0.0.1:9035" {
 		t.Fatalf("copy b should serve on ports +5, got %+v", got)
 	}
 }
@@ -81,19 +81,19 @@ func TestSwitchSlotsMovesTrafficOnceHealthy(t *testing.T) {
 	if err := switchSlots(s, newJar(t), "v2"); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"restart media-app@b.service", "reload caddy", "enable media-app@b.service",
-		"disable media-app@a.service", "stop media-app@a.service"}
+	want := []string{"restart photos@b.service", "reload caddy", "enable photos@b.service",
+		"disable photos@a.service", "stop photos@a.service"}
 	if strings.Join(*calls, ", ") != strings.Join(want, ", ") {
 		t.Fatalf("calls %q, want %q", *calls, want)
 	}
 	if activeSlot(s) != "b" {
 		t.Error("copy b should now be recorded as serving")
 	}
-	if port, _ := os.ReadFile(filepath.Join(slotsDir, "media-app.port")); string(port) != "8245\n" {
+	if port, _ := os.ReadFile(filepath.Join(slotsDir, "photos.port")); string(port) != "9035\n" {
 		t.Errorf("caddy port = %q, want copy b's", port)
 	}
-	imp, _ := os.ReadFile(filepath.Join(slotsDir, "media-app.caddy"))
-	if want := "dynamic a 127.0.0.1 {file." + filepath.Join(slotsDir, "media-app.port") + "}"; !strings.Contains(string(imp), want) {
+	imp, _ := os.ReadFile(filepath.Join(slotsDir, "photos.caddy"))
+	if want := "dynamic a 127.0.0.1 {file." + filepath.Join(slotsDir, "photos.port") + "}"; !strings.Contains(string(imp), want) {
 		t.Errorf("caddy import = %q, want it to read the port file", imp)
 	}
 	if b, _ := os.ReadFile(slotJar(s, "b")); string(b) != "PK new release" {
@@ -116,7 +116,7 @@ func TestSwitchSlotsDoesNotReloadCaddyOnceSetUp(t *testing.T) {
 			t.Fatalf("calls %q, want no reload", *calls)
 		}
 	}
-	if port, _ := os.ReadFile(filepath.Join(slotsDir, "media-app.port")); string(port) != "8245\n" {
+	if port, _ := os.ReadFile(filepath.Join(slotsDir, "photos.port")); string(port) != "9035\n" {
 		t.Errorf("caddy port = %q, want copy b's", port)
 	}
 }
@@ -127,13 +127,13 @@ func TestSwitchSlotsLeavesTheOldCopyServingWhenUnhealthy(t *testing.T) {
 	if err := switchSlots(s, newJar(t), "v2"); err == nil {
 		t.Fatal("an unhealthy release must fail the deploy")
 	}
-	if got := strings.Join(*calls, ", "); got != "restart media-app@b.service, stop media-app@b.service" {
+	if got := strings.Join(*calls, ", "); got != "restart photos@b.service, stop photos@b.service" {
 		t.Fatalf("calls %q, want only the new copy started and stopped", got)
 	}
 	if activeSlot(s) != "a" {
 		t.Error("copy a must still be recorded as serving")
 	}
-	for _, f := range []string{"media-app.caddy", "media-app.port"} {
+	for _, f := range []string{"photos.caddy", "photos.port"} {
 		if _, err := os.Stat(filepath.Join(slotsDir, f)); err == nil {
 			t.Errorf("caddy must not have been pointed anywhere, but %s exists", f)
 		}
@@ -147,14 +147,14 @@ func TestSwitchSlotsUndoesTheUpstreamWhenCaddyRefuses(t *testing.T) {
 	if err := switchSlots(s, newJar(t), "v2"); err == nil {
 		t.Fatal("a refused reload must fail the deploy")
 	}
-	port, _ := os.ReadFile(filepath.Join(slotsDir, "media-app.port"))
-	if string(port) != "8240\n" || activeSlot(s) != "a" {
+	port, _ := os.ReadFile(filepath.Join(slotsDir, "photos.port"))
+	if string(port) != "9030\n" || activeSlot(s) != "a" {
 		t.Fatalf("port %q / slot %s, want copy a kept", port, activeSlot(s))
 	}
-	if _, err := os.Stat(filepath.Join(slotsDir, "media-app.caddy")); err == nil {
+	if _, err := os.Stat(filepath.Join(slotsDir, "photos.caddy")); err == nil {
 		t.Error("the refused import must be taken away, so the next switch tries the reload again")
 	}
-	if last := (*calls)[len(*calls)-1]; last != "stop media-app@b.service" {
+	if last := (*calls)[len(*calls)-1]; last != "stop photos@b.service" {
 		t.Errorf("last call %q, want the new copy stopped", last)
 	}
 }
@@ -176,10 +176,10 @@ func TestSwitchSlotsBackToA(t *testing.T) {
 	if err := switchSlots(live(Get().Services[0]), newJar(t), "v3"); err != nil {
 		t.Fatal(err)
 	}
-	if (*calls)[0] != "restart media-app@a.service" || activeSlot(s) != "a" {
+	if (*calls)[0] != "restart photos@a.service" || activeSlot(s) != "a" {
 		t.Fatalf("calls %q, want copy a started and recorded", *calls)
 	}
-	if port, _ := os.ReadFile(filepath.Join(slotsDir, "media-app.port")); string(port) != "8240\n" {
+	if port, _ := os.ReadFile(filepath.Join(slotsDir, "photos.port")); string(port) != "9030\n" {
 		t.Errorf("caddy port = %q, want copy a's", port)
 	}
 }
@@ -191,8 +191,8 @@ func TestSwitchSlotsHandsOverBeforeTrafficMoves(t *testing.T) {
 	if err := switchSlots(s, newJar(t), "v2"); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"restart media-app@b.service", "release media-app@a.service", "take media-app@b.service",
-		"reload caddy", "enable media-app@b.service", "disable media-app@a.service", "stop media-app@a.service"}
+	want := []string{"restart photos@b.service", "release photos@a.service", "take photos@b.service",
+		"reload caddy", "enable photos@b.service", "disable photos@a.service", "stop photos@a.service"}
 	if strings.Join(*calls, ", ") != strings.Join(want, ", ") {
 		t.Fatalf("calls %q, want %q", *calls, want)
 	}
@@ -204,7 +204,7 @@ func TestSwitchSlotsHandsBackWhenTheNewCopyWillNotTakeOver(t *testing.T) {
 	s.Handover = true
 	handover = func(sv Service, action string) error {
 		*calls = append(*calls, action+" "+sv.Unit)
-		if action == "take" && sv.Unit == "media-app@b.service" {
+		if action == "take" && sv.Unit == "photos@b.service" {
 			return errors.New("HTTP 500")
 		}
 		return nil
@@ -212,8 +212,8 @@ func TestSwitchSlotsHandsBackWhenTheNewCopyWillNotTakeOver(t *testing.T) {
 	if err := switchSlots(s, newJar(t), "v2"); err == nil {
 		t.Fatal("a refused take-over must fail the deploy")
 	}
-	want := []string{"restart media-app@b.service", "release media-app@a.service", "take media-app@b.service",
-		"release media-app@b.service", "take media-app@a.service", "stop media-app@b.service"}
+	want := []string{"restart photos@b.service", "release photos@a.service", "take photos@b.service",
+		"release photos@b.service", "take photos@a.service", "stop photos@b.service"}
 	if strings.Join(*calls, ", ") != strings.Join(want, ", ") {
 		t.Fatalf("calls %q, want %q", *calls, want)
 	}
@@ -230,8 +230,8 @@ func TestSwitchSlotsHandsBackWhenCaddyRefuses(t *testing.T) {
 	if err := switchSlots(s, newJar(t), "v2"); err == nil {
 		t.Fatal("a refused reload must fail the deploy")
 	}
-	want := []string{"restart media-app@b.service", "release media-app@a.service", "take media-app@b.service",
-		"reload caddy", "release media-app@b.service", "take media-app@a.service", "stop media-app@b.service"}
+	want := []string{"restart photos@b.service", "release photos@a.service", "take photos@b.service",
+		"reload caddy", "release photos@b.service", "take photos@a.service", "stop photos@b.service"}
 	if strings.Join(*calls, ", ") != strings.Join(want, ", ") {
 		t.Fatalf("calls %q, want %q", *calls, want)
 	}

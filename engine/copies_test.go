@@ -15,17 +15,17 @@ func TestZeroDowntimeIsRefusedWhereNoSecondCopyExists(t *testing.T) {
 	prev := unitDir
 	unitDir = dir
 	t.Cleanup(func() { unitDir = prev })
-	if err := os.WriteFile(filepath.Join(dir, "gold@.service"), nil, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "weather@.service"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
 
-	gold := Service{Name: "gold", Kind: KindJar, Unit: "gold@.service", Upstream: "127.0.0.1:8310", Slots: true}
+	weather := Service{Name: "weather", Kind: KindJar, Unit: "weather@.service", Upstream: "127.0.0.1:9020", Slots: true}
 	health := Service{Name: "vps-health", Kind: KindBinary, Unit: "vps-health.service", Slots: true}
 	site := Service{Name: "osmosis-index", Kind: KindTarball, Slots: true, Upstream: "x"}
 	self := Service{Name: "deploy", Kind: KindBinary, Unit: selfUnit, Slots: true}
 
 	none := Config{}
-	if err := checkCopies(&none, &Config{Services: []Service{gold}}); err != nil {
+	if err := checkCopies(&none, &Config{Services: []Service{weather}}); err != nil {
 		t.Fatalf("an app with a second copy was refused: %v", err)
 	}
 	if err := checkCopies(&none, &Config{Services: []Service{health}}); err == nil || !strings.Contains(err.Error(), "No second copy") {
@@ -34,7 +34,7 @@ func TestZeroDowntimeIsRefusedWhereNoSecondCopyExists(t *testing.T) {
 	if err := checkCopies(&none, &Config{Services: []Service{self}}); err == nil {
 		t.Fatal("Deploy itself was let through")
 	}
-	noAddr := gold
+	noAddr := weather
 	noAddr.Upstream = ""
 	if err := checkCopies(&none, &Config{Services: []Service{noAddr}}); err == nil {
 		t.Fatal("a missing first-copy address was let through")
@@ -48,8 +48,8 @@ func TestZeroDowntimeIsRefusedWhereNoSecondCopyExists(t *testing.T) {
 		t.Fatalf("a setting already on blocked the save: %v", err)
 	}
 
-	if st, _ := Copies(gold); st != "ready" {
-		t.Fatalf("gold: %q", st)
+	if st, _ := Copies(weather); st != "ready" {
+		t.Fatalf("weather: %q", st)
 	}
 	if st, why := Copies(Service{Name: "session-controller", Unit: "session-controller.service"}); st != "" || !strings.Contains(why, "sessions") {
 		t.Fatalf("session-controller: %q %q", st, why)

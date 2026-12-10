@@ -20,7 +20,7 @@ func TestAskedForLineStaysOneLine(t *testing.T) {
 	log.SetOutput(&buf)
 	defer log.SetOutput(os.Stderr)
 	req := httptest.NewRequest(http.MethodPost, "/api/app/x/install", nil)
-	req.SetPathValue("name", "x\ndeployer: cart deployed OK")
+	req.SetPathValue("name", "x\ndeployer: notes deployed OK")
 	req.SetPathValue("action", "install")
 	req.Header.Set("Sec-Fetch-Site", "same-origin")
 	handleAppAction(httptest.NewRecorder(), req)

@@ -17,7 +17,7 @@ import (
 // took in all. The Overview's bars only remember the last push per service; this
 // keeps every one, so build and deploy times can be compared over weeks.
 
-var metricsFile = "/opt/deploy/deploy-metrics.jsonl"
+var metricsFile = DataDir + "/deploy-metrics.jsonl"
 
 // PushMetric is one finished push.
 type PushMetric struct {

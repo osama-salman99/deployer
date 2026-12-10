@@ -77,12 +77,12 @@ func TestPushFirstThenNtfy(t *testing.T) {
 
 	var gotLink string
 	Push = func(title, message, link string) bool { gotLink = link; return true }
-	Send("deployer", "Deploy failed", "orders-app", "x", "high")
-	if hits != 0 || gotLink != Home {
+	Send("deployer", "Deploy failed", "parcels", "x", "high")
+	if hits != 0 || gotLink != Home() {
 		t.Fatalf("taken by a phone: ntfy hits %d, link %q", hits, gotLink)
 	}
 	Push = func(title, message, link string) bool { return false }
-	Send("watchdog", "Service Down", "orders-app", "x", "high")
+	Send("watchdog", "Service Down", "parcels", "x", "high")
 	if hits != 1 {
 		t.Fatalf("no phone took it: ntfy hits %d, want 1", hits)
 	}

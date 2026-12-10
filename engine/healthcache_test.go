@@ -63,7 +63,7 @@ func TestStatusHealthyAsksLocalAddressesEveryTime(t *testing.T) {
 	oldProbe := healthProbe
 	t.Cleanup(func() { healthProbe = oldProbe })
 	healthProbe = func(string) bool { calls.Add(1); return true }
-	for _, u := range []string{"http://localhost:8281/actuator/health", "http://127.0.0.1:8202/version", "http://[::1]:8200/version"} {
+	for _, u := range []string{"http://localhost:9011/actuator/health", "http://127.0.0.1:8202/version", "http://[::1]:8200/version"} {
 		statusHealthy(u)
 		statusHealthy(u)
 	}

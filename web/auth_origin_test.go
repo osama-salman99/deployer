@@ -18,7 +18,7 @@ func TestSameOriginOnlyJudgesOriginWhenSecFetchSiteIsMissing(t *testing.T) {
 		{"", "https://evil.example", false},
 		{"", "null", false},
 		{"", "https://deploy.example.test.evil.example", false},
-		{"", "https://cart.example.test", false},
+		{"", "https://notes.example.test", false},
 		{"same-origin", "https://deploy.example.test", true},
 		{"", "https://deploy.example.test", true},
 		{"", "", true},

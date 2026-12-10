@@ -77,7 +77,7 @@ func TestPipelineFollowsAPushToLive(t *testing.T) {
 func TestSessionLinkFromCommitMessage(t *testing.T) {
 	cases := map[string]string{
 		"Fix it\n\nCo-Authored-By: Claude <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01ExampleSessionId123": "session_01ExampleSessionId123",
-		"Fix it\n\nClaude-Session: https://claude.ai/code/session_01A\n\nClaude-Session: https://claude.ai/code/session_01B\n":              "session_01B",
+		"Fix it\n\nClaude-Session: https://claude.ai/code/session_01A\n\nClaude-Session: https://claude.ai/code/session_01B\n":           "session_01B",
 		"Fix it by hand": "",
 		"See Claude-Session: https://claude.ai/code/session_01X in the text": "",
 	}

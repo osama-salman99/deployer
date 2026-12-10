@@ -86,7 +86,7 @@ func TestWatchingChangesNothing(t *testing.T) {
 		t.Fatal("a push metric was written while watching")
 	}
 
-	leaveWake(filepath.Join(dir, "wake"), "osama-salman99/svc")
+	leaveWake(filepath.Join(dir, "wake"), "someone/svc")
 	if _, err := os.Stat(filepath.Join(dir, "wake")); !os.IsNotExist(err) {
 		t.Fatal("a build-runner wake file was left while watching")
 	}

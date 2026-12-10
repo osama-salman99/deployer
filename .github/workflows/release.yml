@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: [self-hosted, vps]
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '["ubuntu-latest"]') }}
     steps:
       - uses: actions/checkout@v7
 
@@ -43,15 +43,15 @@ jobs:
       # Who may use what: every route declares a privilege or is public, nothing registers
       # one around the wrapper, and the cookie and lookup rules hold. A release that fails
       # them never reaches the deployer. (Only these packages: they touch nothing on the
-      # VPS, which this runner is.)
+      # server, which a self-hosted runner is.)
       - name: Test access rules
-        run: go vet ./... && go test -count=1 ./authz/ ./ntfy/ ./engine/ ./web/ .
+        run: go vet ./... && go test -count=1 ./authz/ ./ntfy/ ./site/ ./engine/ ./web/ .
 
       # The asset is named per-architecture because Deploy deploys itself: the
       # deployer picks the one matching its own runtime.GOARCH (see selfAssetPattern),
       # so a mismatched binary would take the deployer down with it.
       - name: Build linux/amd64
-        run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-X main.version=v${RELEASE_NUMBER}" -o deploy-linux-amd64 .
+        run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-X main.version=v${RELEASE_NUMBER} -X main.repo=${{ github.repository }}" -o deploy-linux-amd64 .
 
       - name: Resolve tag
         id: art

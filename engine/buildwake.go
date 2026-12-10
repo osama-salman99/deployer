@@ -9,18 +9,18 @@ import (
 
 // ---------- waking the build runner ----------
 //
-// The build runner on this VPS (/opt/build-runner/dispatch.py) used to find queued
+// The self-hosted build runner on this server (its dispatcher) used to find queued
 // builds by asking GitHub every 20 s, so a push sat idle for 10-30 s before any
 // building started. GitHub already tells us the moment a build job is queued (the
 // workflow_job webhook), so we pass that on: a file named after the repo in
 // buildWakeDir, which the dispatcher watches and acts on within half a second.
 
-var buildWakeDir = "/run/build-runner/wake"
+var buildWakeDir = envOr("BUILD_RUNNER_RUN", "/run/build-runner") + "/wake"
 
 // A push to master reaches us ~2 s before GitHub queues the build it starts. A file in
 // buildPushDir lets the dispatcher start a runner in that gap, so it is already listening when
 // the job arrives (and stops it again if no job comes).
-var buildPushDir = "/run/build-runner/push"
+var buildPushDir = envOr("BUILD_RUNNER_RUN", "/run/build-runner") + "/push"
 
 // wakeBuildRunner is called for every workflow_job event. Only a newly queued job
 // that asks for the VPS runner needs one started.

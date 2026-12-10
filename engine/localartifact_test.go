@@ -12,7 +12,7 @@ import (
 
 func TestLocalArtifactOnlyUsesACopyMatchingTheReleaseChecksum(t *testing.T) {
 	root := t.TempDir()
-	libs := filepath.Join(root, "runner-2", "_work", "cart", "cart", "build", "libs")
+	libs := filepath.Join(root, "runner-2", "_work", "notes", "notes", "build", "libs")
 	if err := os.MkdirAll(libs, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -28,18 +28,18 @@ func TestLocalArtifactOnlyUsesACopyMatchingTheReleaseChecksum(t *testing.T) {
 	out := t.TempDir()
 
 	// Not built here: download instead.
-	if got := localArtifact("cart", "cart-1.0.0.jar", want, out); got != "" {
+	if got := localArtifact("notes", "cart-1.0.0.jar", want, out); got != "" {
 		t.Fatalf("nothing on disk, yet a local copy was used: %s", got)
 	}
 
 	// A different build of the same name (an older run, a tampered file): refused.
 	os.WriteFile(filepath.Join(libs, "cart-1.0.0.jar"), []byte("some other build"), 0o644)
-	if got := localArtifact("cart", "cart-1.0.0.jar", want, out); got != "" {
+	if got := localArtifact("notes", "cart-1.0.0.jar", want, out); got != "" {
 		t.Fatalf("a file that does not match the release checksum was used: %s", got)
 	}
 
 	// No published checksum: nothing local is trusted.
-	if got := localArtifact("cart", "cart-1.0.0.jar", "", out); got != "" {
+	if got := localArtifact("notes", "cart-1.0.0.jar", "", out); got != "" {
 		t.Fatalf("used a local copy without a checksum to check it against: %s", got)
 	}
 
@@ -48,14 +48,14 @@ func TestLocalArtifactOnlyUsesACopyMatchingTheReleaseChecksum(t *testing.T) {
 	os.WriteFile(target, jar, 0o644)
 	os.Remove(filepath.Join(libs, "cart-1.0.0.jar"))
 	os.Symlink(target, filepath.Join(libs, "cart-1.0.0.jar"))
-	if got := localArtifact("cart", "cart-1.0.0.jar", want, out); got != "" {
+	if got := localArtifact("notes", "cart-1.0.0.jar", want, out); got != "" {
 		t.Fatalf("followed a link to another file: %s", got)
 	}
 
 	// The real build: used, as a copy in the download folder.
 	os.Remove(filepath.Join(libs, "cart-1.0.0.jar"))
 	os.WriteFile(filepath.Join(libs, "cart-1.0.0.jar"), jar, 0o644)
-	got := localArtifact("cart", "cart-1.0.0.jar", want, out)
+	got := localArtifact("notes", "cart-1.0.0.jar", want, out)
 	if got == "" || filepath.Dir(got) != out {
 		t.Fatalf("the matching local build was not used (got %q)", got)
 	}
@@ -69,9 +69,9 @@ func TestLocalArtifactOnlyUsesACopyMatchingTheReleaseChecksum(t *testing.T) {
 
 func TestDeployStartsFromTheLocalJarBeforeTheUploadFinishes(t *testing.T) {
 	root := t.TempDir()
-	libs := filepath.Join(root, "runner", "_work", "cart", "cart", "build", "libs")
+	libs := filepath.Join(root, "runner", "_work", "notes", "notes", "build", "libs")
 	os.MkdirAll(libs, 0o755)
-	jar := []byte("cart v42")
+	jar := []byte("notes v42")
 	sum := sha256.Sum256(jar)
 
 	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(jar) }))
@@ -85,7 +85,7 @@ func TestDeployStartsFromTheLocalJarBeforeTheUploadFinishes(t *testing.T) {
 	fetchChecksumBody = func(ghAsset) ([]byte, error) { return []byte(hex.EncodeToString(sum[:])), nil }
 	defer func() { localArtifactDirs, fetchRelease, fetchChecksumBody = prevDirs, prevRel, prevSum }()
 
-	s := Service{Name: "cart", Repo: "osama-salman99/cart", AssetPattern: `cart-.*\.jar$`}
+	s := Service{Name: "notes", Repo: "someone/notes", AssetPattern: `cart-.*\.jar$`}
 	out := t.TempDir()
 	checksumOnly := ghRelease{TagName: "v42-x", Assets: []ghAsset{{Name: "cart-1.0.0.jar.sha256", URL: gh.URL + "/sum"}}}
 	uploaded := ghRelease{TagName: "v42-x", Assets: []ghAsset{checksumOnly.Assets[0], {Name: "cart-1.0.0.jar", URL: gh.URL + "/jar"}}}

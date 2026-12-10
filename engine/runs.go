@@ -17,7 +17,7 @@ import (
 // deploy's steps live from it and shows why a failed one failed without a log. Finished
 // runs are kept in a file (the last runsKeep), so a restart does not forget them.
 
-var runsFile = "/opt/deploy/deploy-runs.jsonl"
+var runsFile = DataDir + "/deploy-runs.jsonl"
 
 const runsKeep = 500
 

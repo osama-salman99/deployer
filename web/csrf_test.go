@@ -9,7 +9,7 @@ import (
 )
 
 // Every change is refused unless it comes from Deploy's own page (or a non-browser caller).
-// The SSO cookie is SameSite=Lax, which lets a same-site page (any *.example.test) send a
+// The SSO cookie is SameSite=Lax, which lets a same-site page (any page under the domain) send a
 // plain POST with it; this guard is what stops that.
 func TestChangesComeFromThisSiteOnly(t *testing.T) {
 	defer engine.ForTest(t.TempDir(), true)()
@@ -43,8 +43,8 @@ func TestChangesComeFromThisSiteOnly(t *testing.T) {
 // While Health is in charge, every change is refused with a sentence saying so.
 func TestChangesWaitWhileHealthDeploys(t *testing.T) {
 	defer engine.ForTest(t.TempDir(), false)()
-	req := httptest.NewRequest(http.MethodPost, "/api/app/cart/pause", nil)
-	req.SetPathValue("name", "cart")
+	req := httptest.NewRequest(http.MethodPost, "/api/app/notes/pause", nil)
+	req.SetPathValue("name", "notes")
 	req.SetPathValue("action", "pause")
 	req.Header.Set("Sec-Fetch-Site", "same-origin")
 	rec := httptest.NewRecorder()

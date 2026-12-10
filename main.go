@@ -1,5 +1,5 @@
-// Deploy ships every example.test app: a GitHub release in, installed and checked on this
-// VPS, the previous version put back when it does not come up. The work is in package
+// Deploy ships every app on the server: a GitHub release in, installed and checked on this
+// server, the previous version put back when it does not come up. The work is in package
 // engine, the site in package web; this file only starts them.
 package main
 
@@ -10,6 +10,8 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/osama-salman99/deployer/authz"
@@ -21,19 +23,36 @@ import (
 //go:embed static
 var staticFS embed.FS
 
-// version is set at link time (-ldflags "-X main.version=v<n>").
-var version = "dev"
+// version and repo are set at link time (-ldflags "-X main.version=v<n> -X main.repo=<owner/name>");
+// repo is the GitHub repo Deploy itself is released from (DEPLOY_REPO overrides it).
+var (
+	version = "dev"
+	repo    = ""
+)
 
 const (
-	siteAddr  = "127.0.0.1:8202" // Caddy proxies deploy.example.test here
-	localAddr = "127.0.0.1:8203" // the VPS only: Health and the scripts read Deploy here
+	siteAddr  = "127.0.0.1:8202" // Caddy proxies deploy.<domain> here
+	localAddr = "127.0.0.1:8203" // this server only: Health and the scripts read Deploy here
 )
 
 // inboxURL is Health's local inbox for alerts; a var so tests can stand in for it.
 var inboxURL = "http://127.0.0.1:8201/notify"
 
 func main() {
+	var missing []string
+	for _, k := range []string{"BASE_DOMAIN", "ADMIN_USERNAME", "SSO_SIGNING_KEY"} {
+		if os.Getenv(k) == "" {
+			missing = append(missing, k)
+		}
+	}
+	if len(missing) > 0 {
+		log.Fatalf("deploy needs these settings: %s", strings.Join(missing, ", "))
+	}
 	engine.Version = version
+	engine.SelfRepo = repo
+	if r := os.Getenv("DEPLOY_REPO"); r != "" {
+		engine.SelfRepo = r
+	}
 	engine.Load()
 	engine.CheckSelfRollback()
 	engine.OnSave = func(c engine.Config) { engine.SetBuildWatchdog(c.WatchdogEnabled) }

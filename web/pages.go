@@ -7,15 +7,19 @@ import (
 	"io/fs"
 	"net/http"
 	"strings"
+
+	"github.com/osama-salman99/deployer/site"
 )
 
 // The page and its files.
 
-// badge goes before </body> of every page: the fleet's version chip (red on a stale tab),
-// the script that stops a list scrolling while it fits, and the shared sheets.
+// badge goes before </body> of every page: the shared version chip (red on a stale tab),
+// the script that stops a list scrolling while it fits, and the shared sheets, all from
+// the site's main domain.
 func (st *Site) badge() []byte {
-	const tmpl = `<div id="osmosis-ver">%s</div><script src="https://example.test/osmosis-badge.js"></script><script src="https://example.test/osmosis-fit.js" defer></script><script src="https://example.test/osmosis-sheet.js" defer></script>`
-	return []byte(fmt.Sprintf(tmpl, st.Version))
+	const tmpl = `<div id="osmosis-ver">%s</div><script src="%s"></script><script src="%s" defer></script><script src="%s" defer></script>`
+	return []byte(fmt.Sprintf(tmpl, st.Version, html.EscapeString(site.URL("", "/osmosis-badge.js")),
+		html.EscapeString(site.URL("", "/osmosis-fit.js")), html.EscapeString(site.URL("", "/osmosis-sheet.js"))))
 }
 
 func (st *Site) withBadge(data []byte) []byte {

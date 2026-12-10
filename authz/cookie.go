@@ -20,7 +20,7 @@ import (
 	"strings"
 )
 
-// CookieName is the shared single-sign-on cookie on *.example.test, minted by osmosis-auth.
+// CookieName is the shared single-sign-on cookie on every site under the domain, minted by osmosis-auth.
 //
 //	value = base64url( "<user>:<exp>:<sig>" )   (padded; split on the last two colons)
 //	v1, owner only:  sig = hex HMAC-SHA256(key = SSO_SIGNING_KEY, msg = "<user>:<exp>")

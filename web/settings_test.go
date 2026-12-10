@@ -55,26 +55,26 @@ func TestSettingsNeverSendSecretsAndKeepThemOnSave(t *testing.T) {
 // An app's settings are checked before they are saved, and the refusal says what is wrong.
 func TestAppSettingsAreCheckedBeforeSaving(t *testing.T) {
 	defer engine.ForTest(t.TempDir(), true)()
-	cart := engine.Service{Name: "cart", Repo: "o/cart", Kind: "jar", Target: "/opt/cart/app.jar", AssetPattern: `\.jar$`, Enabled: true}
-	if err := engine.SetConfigForTest(engine.Config{Services: []engine.Service{cart}}); err != nil {
+	notes := engine.Service{Name: "notes", Repo: "o/notes", Kind: "jar", Target: "/opt/notes/app.jar", AssetPattern: `\.jar$`, Enabled: true}
+	if err := engine.SetConfigForTest(engine.Config{Services: []engine.Service{notes}}); err != nil {
 		t.Fatal(err)
 	}
 	call := func(body string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest(http.MethodPut, "/api/app/cart/settings", strings.NewReader(body))
-		r.SetPathValue("name", "cart")
+		r := httptest.NewRequest(http.MethodPut, "/api/app/notes/settings", strings.NewReader(body))
+		r.SetPathValue("name", "notes")
 		r.SetPathValue("action", "settings")
 		r.Header.Set("Sec-Fetch-Site", "same-origin")
 		w := httptest.NewRecorder()
 		handleAppAction(w, r)
 		return w
 	}
-	if w := call(`{"repo":"o/cart","kind":"jar","target":"relative/app.jar","asset_pattern":"x"}`); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "must start with /") {
+	if w := call(`{"repo":"o/notes","kind":"jar","target":"relative/app.jar","asset_pattern":"x"}`); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "must start with /") {
 		t.Fatalf("a relative path: %d %q, want a refusal saying why", w.Code, w.Body.String())
 	}
-	if w := call(`{"repo":"o/cart","kind":"jar","target":"/opt/cart/app.jar","asset_pattern":"\\.jar$","health_wait_sec":120,"enabled":true}`); w.Code != http.StatusAccepted {
+	if w := call(`{"repo":"o/notes","kind":"jar","target":"/opt/notes/app.jar","asset_pattern":"\\.jar$","health_wait_sec":120,"enabled":true}`); w.Code != http.StatusAccepted {
 		t.Fatalf("good settings: %d %q", w.Code, w.Body.String())
 	}
-	if s := engine.Stored().Services[0]; s.HealthWaitSec != 120 || s.Name != "cart" {
+	if s := engine.Stored().Services[0]; s.HealthWaitSec != 120 || s.Name != "notes" {
 		t.Fatalf("saved %+v", s)
 	}
 }

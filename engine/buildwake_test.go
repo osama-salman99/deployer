@@ -58,7 +58,7 @@ func TestPushToMasterStartsARunnerEarly(t *testing.T) {
 	mu.Lock()
 	prevCfg := cfg
 	cfg = Config{WebhookSecret: "sec", Services: []Service{
-		{Name: "cart", Repo: "o/cart", Enabled: true},
+		{Name: "notes", Repo: "o/notes", Enabled: true},
 		{Name: "old", Repo: "o/old", Enabled: false}}}
 	mu.Unlock()
 	t.Cleanup(func() { mu.Lock(); cfg = prevCfg; mu.Unlock() })
@@ -75,16 +75,16 @@ func TestPushToMasterStartsARunnerEarly(t *testing.T) {
 		return err == nil
 	}
 
-	if !push("o/cart", "refs/heads/master", false) {
+	if !push("o/notes", "refs/heads/master", false) {
 		t.Fatal("push to master of a deployed service: no early runner")
 	}
 	for _, c := range []struct {
 		repo, ref string
 		deleted   bool
 	}{
-		{"o/cart", "refs/tags/v36-abc", false},
-		{"o/cart", "refs/heads/feature", false},
-		{"o/cart", "refs/heads/master", true},
+		{"o/notes", "refs/tags/v36-abc", false},
+		{"o/notes", "refs/heads/feature", false},
+		{"o/notes", "refs/heads/master", true},
 		{"o/old", "refs/heads/master", false},
 		{"o/unknown", "refs/heads/master", false},
 	} {
