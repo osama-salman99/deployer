@@ -479,7 +479,9 @@ body.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px) + 118px
    timeline, scrolling inside its column, so both columns reach the bottom. */
 @media (min-width:720px) and (min-height:760px) {
   body { display:grid; grid-template-rows:auto 1fr; }
-  main { display:grid; columns:auto; grid-template-columns:repeat(2, minmax(0, 1fr)); grid-template-rows:auto auto auto auto minmax(0, 1fr);
+  /* width:100%: in the body's grid, main's auto side margins would size it to its content instead, so its columns
+     started narrow while the page loaded, the board picked 3 tiles a row, and kept that once the page filled out. */
+  main { display:grid; columns:auto; width:100%; grid-template-columns:repeat(2, minmax(0, 1fr)); grid-template-rows:auto auto auto auto minmax(0, 1fr);
     row-gap:0; padding-bottom:calc(36px + env(safe-area-inset-bottom)); }
   main > * + * { margin-top:0; }
   main > #need { grid-area:1 / 1; margin-bottom:22px; }
@@ -1118,10 +1120,11 @@ html { --z: 1; }
     }
     raf = requestAnimationFrame(frame);
   }
-  window.addEventListener('resize', function () {
-    var c = pickCols(((ov && ov.apps) || []).length || 15); if (c !== cols) { renderBoard(); }
-    renderFlight();
-  });
+  // The tiles a row follow the board's own width, which can change without the window changing (the page's
+  // layout settling as it loads, a column reflowing), so the board is watched rather than the window.
+  function fitCols() { var c = pickCols(((ov && ov.apps) || []).length || 15); if (c !== cols) { renderBoard(); } }
+  if (window.ResizeObserver) { new ResizeObserver(fitCols).observe($('board')); }
+  window.addEventListener('resize', function () { fitCols(); renderFlight(); });
 
   // ---------- history: a dot per deploy per day, then every deploy on a timeline ----------
   function renderWeek() {
