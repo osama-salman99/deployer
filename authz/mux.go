@@ -171,10 +171,8 @@ func NewServer(addr string, m *Mux) *http.Server {
 	return &http.Server{Addr: addr, Handler: m}
 }
 
-// settings is who signs cookies, who the owner is, and where to ask about everyone else.
+// settings is where to ask who holds a cookie.
 type settings struct {
-	key    string
-	owner  string
 	lookup *lookup
 	now    func() time.Time
 }
@@ -184,15 +182,13 @@ var (
 	cfg = fromEnv()
 )
 
-// fromEnv reads SSO_SIGNING_KEY and ADMIN_USERNAME (both required: without them nobody
-// signs in) and AUTH_ME_URL, which few will ever set.
+// fromEnv reads AUTH_ME_URL, which few will ever set: osmosis-auth's loopback door by default.
 func fromEnv() *settings {
-	owner := os.Getenv("ADMIN_USERNAME")
 	me := os.Getenv("AUTH_ME_URL")
 	if me == "" {
 		me = "http://127.0.0.1:8209/api/me"
 	}
-	return &settings{key: os.Getenv("SSO_SIGNING_KEY"), owner: owner, lookup: newLookup(me), now: time.Now}
+	return &settings{lookup: newLookup(me), now: time.Now}
 }
 
 func current() *settings {
@@ -201,12 +197,12 @@ func current() *settings {
 	return cfg
 }
 
-// SetForTest swaps in a signing key, owner and lookup address, and returns what puts the
-// real ones back.
-func SetForTest(key, owner, meURL string) (restore func()) {
+// SetForTest points the cookie check at a stand-in for osmosis-auth's /api/me, with an
+// empty cache, and returns what puts the real one back.
+func SetForTest(meURL string) (restore func()) {
 	mu.Lock()
 	old := cfg
-	cfg = &settings{key: key, owner: owner, lookup: newLookup(meURL), now: time.Now}
+	cfg = &settings{lookup: newLookup(meURL), now: time.Now}
 	mu.Unlock()
 	return func() {
 		mu.Lock()
@@ -215,19 +211,16 @@ func SetForTest(key, owner, meURL string) (restore func()) {
 	}
 }
 
-// principal is who sent r, if anyone: the owner from the cookie alone, anyone else with
-// what osmosis-auth says they hold.
+// principal is who sent r, if anyone, as osmosis-auth says. A cookie that does not
+// parse or has expired is nobody, without asking.
 func (s *settings) principal(r *http.Request) (Principal, bool) {
 	c, err := r.Cookie(CookieName)
 	if err != nil {
 		return Principal{}, false
 	}
-	user, owner, exp, ok := Validate(s.key, s.owner, c.Value, s.now().Unix())
+	user, exp, ok := parseCookie(c.Value, s.now().Unix())
 	if !ok {
 		return Principal{}, false
 	}
-	if owner {
-		return Principal{User: user, Owner: true}, true
-	}
-	return Principal{User: user, Privileges: s.lookup.privileges(c.Value, user, exp)}, true
+	return s.lookup.principal(c.Value, user, exp)
 }

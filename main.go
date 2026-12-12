@@ -11,7 +11,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/osama-salman99/deployer/authz"
@@ -39,14 +38,9 @@ const (
 var inboxURL = "http://127.0.0.1:8201/notify"
 
 func main() {
-	var missing []string
-	for _, k := range []string{"BASE_DOMAIN", "ADMIN_USERNAME", "SSO_SIGNING_KEY"} {
-		if os.Getenv(k) == "" {
-			missing = append(missing, k)
-		}
-	}
-	if len(missing) > 0 {
-		log.Fatalf("deploy needs these settings: %s", strings.Join(missing, ", "))
+	// Sign-in is checked by asking osmosis-auth (package authz): Deploy holds no key.
+	if os.Getenv("BASE_DOMAIN") == "" {
+		log.Fatal("deploy needs this setting: BASE_DOMAIN")
 	}
 	engine.Version = version
 	engine.SelfRepo = repo

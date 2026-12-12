@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -74,13 +75,12 @@ func TestEveryRouteDeclaresWhoMayUseIt(t *testing.T) {
 	}
 }
 
-const signingKey = "routes-test-signing-key"
-
 func cookie(user string) *http.Cookie {
-	return &http.Cookie{Name: authz.CookieName, Value: authz.Mint(signingKey, "owner", user, time.Now().Add(time.Hour).Unix())}
+	return &http.Cookie{Name: authz.CookieName, Value: authz.TestCookie(user, time.Now().Add(time.Hour).Unix())}
 }
 
-// fakeMe stands in for osmosis-auth's /api/me.
+// fakeMe stands in for osmosis-auth's /api/me: the owner for any cookie naming "owner",
+// whatever grant says for the others, and a 401 for the rest.
 func fakeMe(t *testing.T) (url string, grant func(c *http.Cookie, user string, privs ...string)) {
 	var mu sync.Mutex
 	users := map[string]string{}
@@ -90,6 +90,10 @@ func fakeMe(t *testing.T) (url string, grant func(c *http.Cookie, user string, p
 		if c, err := r.Cookie(authz.CookieName); err == nil {
 			if body, ok := users[c.Value]; ok {
 				fmt.Fprint(w, body)
+				return
+			}
+			if raw, err := base64.URLEncoding.DecodeString(c.Value); err == nil && strings.HasPrefix(string(raw), "owner:") {
+				fmt.Fprint(w, `{"user":"owner","owner":true,"role":"osmosis","privileges":["*"]}`)
 				return
 			}
 		}
@@ -126,7 +130,7 @@ func concrete(pattern string) string {
 // No /api/ route answers a caller with no cookie: Deploy has no open APIs.
 func TestNoAPIIsOpen(t *testing.T) {
 	me, _ := fakeMe(t)
-	defer authz.SetForTest(signingKey, "owner", me)()
+	defer authz.SetForTest(me)()
 	mux := newMux()
 	n := 0
 	for _, r := range mux.Routes() {
@@ -147,7 +151,7 @@ func TestNoAPIIsOpen(t *testing.T) {
 
 func TestAnonymousPagesGoToTheSignIn(t *testing.T) {
 	me, _ := fakeMe(t)
-	defer authz.SetForTest(signingKey, "owner", me)()
+	defer authz.SetForTest(me)()
 	mux := newMux()
 	for _, p := range []string{"/", "/apps", "/settings", "/no-such-page"} {
 		w := request(mux, "GET", p, nil, "text/html")
@@ -157,9 +161,10 @@ func TestAnonymousPagesGoToTheSignIn(t *testing.T) {
 	}
 }
 
-// The owner gets in even with osmosis-auth down.
-func TestOwnerSeesEverythingWithoutOsmosisAuth(t *testing.T) {
-	defer authz.SetForTest(signingKey, "owner", "http://127.0.0.1:1/api/me")()
+// The owner, as osmosis-auth says, sees every page.
+func TestOwnerSeesEverything(t *testing.T) {
+	me, _ := fakeMe(t)
+	defer authz.SetForTest(me)()
 	mux := newMux()
 	owner := cookie("owner")
 	for _, p := range []string{"/", "/apps", "/settings", "/api/overview", "/api/pushes", "/api/week"} {
@@ -183,7 +188,8 @@ func TestOwnerSeesEverythingWithoutOsmosisAuth(t *testing.T) {
 // Deploy is one page: the address follows the tab and the open app, but only by replacing it. A pushed
 // entry is a "back" step, which the phone then offers as a swipe from the screen's edge.
 func TestThePageAddsNoBackSteps(t *testing.T) {
-	defer authz.SetForTest(signingKey, "owner", "http://127.0.0.1:1/api/me")()
+	me, _ := fakeMe(t)
+	defer authz.SetForTest(me)()
 	body := request(newMux(), "GET", "/", cookie("owner"), "text/html").Body.String()
 	if !strings.Contains(body, "history.replaceState(") {
 		t.Fatal("the page no longer keeps its address in step with the tab and the open app")
@@ -197,7 +203,7 @@ func TestThePageAddsNoBackSteps(t *testing.T) {
 
 func TestOthersGetOnlyWhatTheyHold(t *testing.T) {
 	me, grant := fakeMe(t)
-	defer authz.SetForTest(signingKey, "owner", me)()
+	defer authz.SetForTest(me)()
 	mux := newMux()
 	viewer, editor, healthOnly, lights := cookie("vera"), cookie("dan"), cookie("hal"), cookie("gus")
 	grant(viewer, "vera", "deploy:view")
@@ -234,7 +240,7 @@ func TestOthersGetOnlyWhatTheyHold(t *testing.T) {
 
 func TestNoAccessPage(t *testing.T) {
 	me, grant := fakeMe(t)
-	defer authz.SetForTest(signingKey, "owner", me)()
+	defer authz.SetForTest(me)()
 	lights := cookie("gus")
 	grant(lights, "gus", "home-control:lights")
 	w := request(newMux(), "GET", "/apps?app=x", lights, "text/html,application/xhtml+xml")
@@ -257,7 +263,7 @@ func TestNoAccessPage(t *testing.T) {
 
 func TestWebhookIsJudgedByItsSignatureNotACookie(t *testing.T) {
 	me, _ := fakeMe(t)
-	defer authz.SetForTest(signingKey, "owner", me)()
+	defer authz.SetForTest(me)()
 	w := request(newMux(), "POST", "/hooks/github", nil, "")
 	if w.Code == http.StatusOK || w.Code == http.StatusSeeOther || strings.TrimSpace(w.Body.String()) == "unauthorized" {
 		t.Fatalf("%d %q: the webhook's own check did not answer", w.Code, w.Body.String())
@@ -346,7 +352,8 @@ func TestAlertsGoThroughHealth(t *testing.T) {
 // The stylesheet blocks the first frame: the page asks for it under the release's address, which the phone keeps
 // for a year, so an opening never waits to ask for it again. Any other address is revalidated.
 func TestTheStylesheetIsKeptUnderTheReleaseAddress(t *testing.T) {
-	defer authz.SetForTest(signingKey, "owner", "http://127.0.0.1:1/api/me")()
+	me, _ := fakeMe(t)
+	defer authz.SetForTest(me)()
 	old := version
 	version = "v99-abc1234"
 	defer func() { version = old }()
