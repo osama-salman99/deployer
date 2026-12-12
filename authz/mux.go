@@ -140,7 +140,13 @@ func IsTLS(r *http.Request) bool {
 	return r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"
 }
 
+// thisURL is the page asked for, on Deploy's own configured address. Never the Host the
+// request named: that is the visitor's to choose, and the sign-in would carry them to it.
+// Without a configured domain (a bare local run) it falls back to the request's host.
 func thisURL(r *http.Request) string {
+	if site.Domain() != "" {
+		return site.URL("deploy", r.URL.RequestURI())
+	}
 	scheme := "https"
 	if !IsTLS(r) {
 		scheme = "http"

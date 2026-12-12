@@ -46,6 +46,31 @@ func do(m http.Handler, method, target string, c *http.Cookie, accept string) *h
 
 const html = "text/html,application/xhtml+xml"
 
+// A visitor who names another host must not get a sign-in link that leads back to it.
+func TestLoginLinkIgnoresTheRequestedHost(t *testing.T) {
+	f := newFakeAuth(t)
+	defer SetForTest(tKey, "owner", f.url())()
+	m := testMux()
+
+	r := httptest.NewRequest("GET", "https://evil.example/builds", nil)
+	r.Header.Set("Accept", html)
+	w := httptest.NewRecorder()
+	m.ServeHTTP(w, r)
+	if loc := w.Header().Get("Location"); loc != "https://auth.example.test/?next=https%3A%2F%2Fdeploy.example.test%2Fbuilds" {
+		t.Errorf("sign-in link = %q, want it back to Deploy's own address", loc)
+	}
+	lights := cookieFor("gus")
+	f.grant(lights.Value, "gus", "home-control:lights")
+	r = httptest.NewRequest("GET", "https://evil.example/builds", nil)
+	r.Header.Set("Accept", html)
+	r.AddCookie(lights)
+	w = httptest.NewRecorder()
+	m.ServeHTTP(w, r)
+	if !strings.Contains(w.Body.String(), "NO ACCESS PAGE") || strings.Contains(w.Body.String(), "evil.example") {
+		t.Errorf("sign-out link names the requested host: %q", w.Body.String())
+	}
+}
+
 func TestAnonymousGetsTheLoginAsBefore(t *testing.T) {
 	f := newFakeAuth(t)
 	defer SetForTest(tKey, "owner", f.url())()
