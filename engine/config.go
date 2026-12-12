@@ -361,6 +361,31 @@ var (
 	unitName    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*@?\.service$`)
 )
 
+// dotSegment: a repo whose owner or name is "." or "..", which GitHub never allows and
+// which would step out of the folders the repo name is put into.
+func dotSegment(repo string) bool {
+	for _, part := range strings.Split(repo, "/") {
+		if part == "." || part == ".." {
+			return true
+		}
+	}
+	return false
+}
+
+// installRoots are where Deploy may put an app: its own folder under one of these,
+// never the folder itself or anywhere else on the system (Deploy installs as root).
+var installRoots = []string{"/opt/", "/var/www/"}
+
+// installRoot: target (already clean and absolute) sits in a folder of its own under an install root.
+func installRoot(target string) bool {
+	for _, root := range installRoots {
+		if rest, ok := strings.CutPrefix(target, root); ok && rest != "" {
+			return true
+		}
+	}
+	return false
+}
+
 func hasControl(v string) bool {
 	return strings.IndexFunc(v, func(r rune) bool { return r < 0x20 || r == 0x7f || r == ' ' }) >= 0
 }
@@ -392,7 +417,7 @@ func checkService(s Service) error {
 	switch {
 	case !serviceName.MatchString(s.Name):
 		return badInput("The name needs letters and dashes only")
-	case !repoName.MatchString(s.Repo):
+	case !repoName.MatchString(s.Repo) || dotSegment(s.Repo):
 		return badInput("The repo looks like owner/name")
 	case s.Unit != "" && !unitName.MatchString(s.Unit):
 		return badInput("The unit looks like name.service or name@.service")
@@ -400,6 +425,8 @@ func checkService(s Service) error {
 		return badInput("The kind is jar, binary or tarball")
 	case !filepath.IsAbs(s.Target) || filepath.Clean(s.Target) != s.Target || hasControl(s.Target):
 		return badInput("The install path must start with / and have no .. in it")
+	case !installRoot(s.Target):
+		return badInput("The install path must be inside /opt/<app> or /var/www/<site>")
 	case !webAddress(s.HealthURL, false):
 		return badInput("The health check address must be an http or https address")
 	case !webAddress(s.PublicURL, false):

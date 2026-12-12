@@ -99,13 +99,20 @@ func httpOK(u string) bool {
 	if err != nil {
 		return false
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := healthClient.Do(req)
 	if err != nil {
 		return false
 	}
 	defer resp.Body.Close()
 	return resp.StatusCode < 500
 }
+
+// healthClient asks an app's health address and takes its first answer as it is: a
+// redirect is never followed, so the check (run as root) only ever reaches the address
+// the owner set, and a redirect counts as an answer below 500, as before.
+var healthClient = &http.Client{CheckRedirect: noRedirects}
+
+func noRedirects(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
 // isActive is systemd's state for one unit, "" when the ask failed or timed out.
 func isActive(unit string) string {
@@ -198,13 +205,13 @@ func servedVersion(rawURL string) (string, error) {
 func originClient(rawURL string) *http.Client {
 	u, err := url.Parse(rawURL)
 	if err != nil || u.Scheme != "https" || isLoopback(u.Hostname()) {
-		return http.DefaultClient
+		return healthClient
 	}
 	port := u.Port()
 	if port == "" {
 		port = "443"
 	}
-	return &http.Client{Transport: &http.Transport{
+	return &http.Client{CheckRedirect: noRedirects, Transport: &http.Transport{
 		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
 			return (&net.Dialer{Timeout: 3 * time.Second}).DialContext(ctx, network, net.JoinHostPort("127.0.0.1", port))
 		},

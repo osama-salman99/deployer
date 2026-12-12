@@ -258,6 +258,13 @@ func keepLatestBackup(s Service) {
 	}
 }
 
+// Limits on what one release archive may unpack to. The only archive today (the launcher's
+// site) is a few hundred KB; these stop a broken or hostile one from filling the disk.
+var (
+	untarMaxBytes   int64 = 512 << 20
+	untarMaxEntries       = 20000
+)
+
 func untar(archive, dest string) error {
 	f, err := os.Open(archive)
 	if err != nil {
@@ -272,6 +279,8 @@ func untar(archive, dest string) error {
 	defer gz.Close()
 
 	tr := tar.NewReader(gz)
+	var total int64
+	entries := 0
 	for {
 		h, err := tr.Next()
 		if err == io.EOF {
@@ -279,6 +288,10 @@ func untar(archive, dest string) error {
 		}
 		if err != nil {
 			return err
+		}
+
+		if entries++; entries > untarMaxEntries {
+			return fmt.Errorf("archive has more than %d entries", untarMaxEntries)
 		}
 
 		// Reject path traversal (../) before touching the filesystem.
@@ -296,15 +309,20 @@ func untar(archive, dest string) error {
 			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 				return err
 			}
-			out, err := os.OpenFile(target, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, os.FileMode(h.Mode))
+			// Never writable by others, whatever the archive says.
+			out, err := os.OpenFile(target, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, os.FileMode(h.Mode)&0o755)
 			if err != nil {
 				return err
 			}
-			if _, err := io.Copy(out, tr); err != nil {
-				out.Close()
+			// Count what is actually written, not the size the header claims.
+			n, err := io.Copy(out, io.LimitReader(tr, untarMaxBytes-total+1))
+			out.Close()
+			if err != nil {
 				return err
 			}
-			out.Close()
+			if total += n; total > untarMaxBytes {
+				return fmt.Errorf("archive unpacks to more than %d MB", untarMaxBytes>>20)
+			}
 		}
 	}
 }
