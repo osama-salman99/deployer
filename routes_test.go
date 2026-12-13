@@ -20,7 +20,7 @@ import (
 // so what it needs is a decision someone wrote down, not a default.
 var wantRoutes = map[string]string{
 	// Pages and reads; any other method on them needs edit.
-	"/": "view", "/apps": "view", "/settings": "view", "/api/overview": "view", "/api/pushes": "view",
+	"/": "view", "/apps": "view", "/settings": "view", "/api/overview": "view", "/api/live": "view", "/api/pushes": "view",
 	"/api/week": "view", "/api/app/{name}": "view", "/api/rollback-check/{name}": "view", "/api/app/{name}/commit/{sha}": "view",
 	// Changes, and the settings (they say whether the secrets are set).
 	"/api/app/{name}/{action}": "edit", "/api/apps": "edit", "/api/queue/{id}/cancel": "edit", "/api/settings": "edit",

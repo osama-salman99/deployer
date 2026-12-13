@@ -2,15 +2,29 @@ package engine
 
 import (
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
 // What every app runs and whether it answers. Asking systemd and every health address is
-// slow next to reading a few files, so it is sampled in the background, every 15 s and
-// right after each deploy and settings change, and pages read the last sample. Deploys
-// never use it: verify asks the app itself.
+// slow next to reading a few files, so it is sampled in the background, every 15 s (5 s while a
+// page follows it live) and right after each deploy and settings change, and pages read the
+// last sample. Deploys never use it: verify asks the app itself.
 
 const sampleEvery = 15 * time.Second
+
+// While a page is open on the live view, an app going down or coming back shows within 5 s.
+const sampleWatched = 5 * time.Second
+
+var watched atomic.Bool
+
+// SetWatched says whether a page is following the overview live.
+func SetWatched(on bool) {
+	watched.Store(on)
+	if on {
+		Sample()
+	}
+}
 
 type probe struct {
 	unit    string // systemd's word: active, inactive, failed, ...; "n/a" with no unit
@@ -40,9 +54,16 @@ func Sampler() {
 		select {
 		case <-kick:
 			time.Sleep(300 * time.Millisecond) // let a burst of kicks settle into one sample
-		case <-time.After(sampleEvery):
+		case <-time.After(sampleInterval()):
 		}
 	}
+}
+
+func sampleInterval() time.Duration {
+	if watched.Load() {
+		return sampleWatched
+	}
+	return sampleEvery
 }
 
 func sampleOnce() {

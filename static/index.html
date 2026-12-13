@@ -736,7 +736,7 @@ html { --z: 1; }
     bar.classList.toggle('red', c === 'down');
     bar.hidden = c === 'ok';
     document.body.classList.toggle('conn-on', c !== 'ok');
-    if (c === 'ok') { poll(true); }
+    if (c === 'ok') { poll(true); live(); }
   }
   // Every call: {ok, status, data, text}. A refused write carries the server's own sentence in text.
   function api(path, opts) {
@@ -766,7 +766,7 @@ html { --z: 1; }
     if (!t || t.charAt(0) === '<' || t.length > 140) { return status === 409 ? 'Not right now' : 'Did not work (' + status + ')'; }
     return t.charAt(0).toUpperCase() + t.slice(1);
   }
-  window.addEventListener('online', function () { poll(true); });
+  window.addEventListener('online', function () { poll(true); live(); });
 
   // ---------- the opening waits for the board's first picture ----------
   var firstDone = null;
@@ -810,42 +810,80 @@ html { --z: 1; }
   function pushFor(n) { return ((ov && ov.pushes) || []).filter(function (p) { return p.name === n && pushMoves(p) && p.stage !== 'live'; })[0]; }
   function watching() { return ov && ov.active === false; }
 
-  // ---------- polling: every 2 s while something moves, every 15 s when calm, never while hidden ----------
+  // ---------- live: Deploy sends the overview the moment it changes ----------
+  // One open line (/api/live) brings every change within half a second, and while it is open nothing else asks.
+  // Without it (refused, or a proxy in the way) the page asks every 2 s while something moves and every 15 s when
+  // calm, and tries the line again after 10 s. Hidden, neither runs.
   var pollTimer = 0, polling = false, lastOv = '';
+  var es = null, esOpen = false, esRetry = 0, heard = 0, fromLine = 0;
+  function live() {
+    clearTimeout(esRetry);
+    if (es || document.hidden || !window.EventSource || conn === 'out') { return; }
+    var line = es = new EventSource('/api/live');
+    line.onopen = function () { if (es !== line) { return; } esOpen = true; heard = Date.now(); clearTimeout(pollTimer); };
+    // Deploy says it is still there every 20 s; a line silent for 50 s has died without saying so (a phone that slept).
+    line.addEventListener('beat', function () { if (es === line) { heard = Date.now(); } });
+    line.onmessage = function (e) {
+      if (es !== line) { return; }
+      heard = Date.now();
+      var d = null; try { d = JSON.parse(e.data); } catch (x) {}
+      if (d && d.apps) { fromLine++; if (conn !== 'ok') { setConn('ok'); } took(d); }
+    };
+    line.onerror = function () {
+      if (es !== line) { return; }
+      esOpen = false;
+      // Closed for good (signed out, refused): back to asking, which also tells which. Otherwise the browser is already
+      // opening a new line (one ends every 5 minutes); asking keeps going meanwhile.
+      if (line.readyState === 2) { es = null; poll(true); esRetry = setTimeout(live, 10000); } else { poll(false); }
+    };
+  }
+  function unlive() { clearTimeout(esRetry); if (es) { es.close(); es = null; } esOpen = false; }
   function poll(now) {
     clearTimeout(pollTimer);
-    if (document.hidden) { return; }
+    if (document.hidden || esOpen) { return; }
     if (!now) { pollTimer = setTimeout(function () { poll(true); }, moving() ? 2000 : 15000); return; }
     if (polling) { return; }
     polling = true;
+    var asked = fromLine;
     api('/api/overview').then(function (r) {
       polling = false;
-      if (r.ok && r.data) {
-        if (staleKept) { staleKept = false; afterOpening(renderChips); }
-        var txt = JSON.stringify(r.data);
-        if (txt !== lastOv) {
-          var before = ov, wasMoving = moving(); lastOv = txt; ov = r.data; store('ov', ov); store('ovAt', Date.now()); if (learnIcons(ov.apps || [])) { renderTimeline(); }
-          if (before && finishedSince(before, ov)) { loadHist(true); loadWeek(); if (pageApp) { loadDetail(pageApp); } }
-          else if (pageApp && wasMoving) { loadDetail(pageApp); }
-          // Over the kept copy, the answer is drawn once the opening is over, so nothing changes mid-move.
-          if (drewKept) { drewKept = false; afterOpening(function () { render(); tick(); run(); }); } else { render(); }
-        } else { drewKept = false; }
-      }
+      // An answer asked for before the line's latest word is older than what is drawn: dropped, so nothing steps back.
+      if (r.ok && r.data && asked === fromLine) { took(r.data); }
       opened();
       poll(false); run();
     });
+  }
+  // A new overview, from the line or an answer: drawn only if something changed.
+  function took(data) {
+    if (staleKept) { staleKept = false; afterOpening(renderChips); }
+    var txt = JSON.stringify(data);
+    if (txt === lastOv) { drewKept = false; opened(); return; }
+    var before = ov, wasMoving = moving(); lastOv = txt; ov = data; store('ov', ov); store('ovAt', Date.now()); if (learnIcons(ov.apps || [])) { renderTimeline(); }
+    if (before && finishedSince(before, ov)) { loadHist(true); loadWeek(); if (pageApp) { loadDetail(pageApp); } }
+    else if (pageApp && (wasMoving || appChanged(before, ov, pageApp))) { loadDetail(pageApp); }
+    // Over the kept copy, the answer is drawn once the opening is over, so nothing changes mid-move.
+    if (drewKept) { drewKept = false; afterOpening(function () { render(); tick(); run(); }); } else { render(); }
+    opened(); run();
+  }
+  // The open app's own line or push changed (a hold set from another phone, a retry counted): its page asks again.
+  function appChanged(a, b, n) {
+    function of(o) { return JSON.stringify([((o && o.apps) || []).filter(function (x) { return x.name === n; }), ((o && o.pushes) || []).filter(function (x) { return x.name === n; })]); }
+    return of(a) !== of(b);
   }
   function finishedSince(a, b) {
     var was = {}; (a.pushes || []).forEach(function (p) { was[p.name + p.sha] = p.stage; });
     return (b.pushes || []).some(function (p) { var s = was[p.name + p.sha]; return s && s !== p.stage && /live|failed/.test(p.stage); })
       || JSON.stringify((a.apps || []).map(function (x) { return x.tag; })) !== JSON.stringify((b.apps || []).map(function (x) { return x.tag; }));
   }
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) { poll(true); tick(); run(); } else { clearTimeout(pollTimer); } });
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) { if (!window.EventSource) { poll(true); } live(); tick(); run(); } else { unlive(); clearTimeout(pollTimer); }
+  });
   // While something moves, its times advance every second between answers, and its dial and chip glide every frame.
   var tickTimer = 0;
   function tick() {
     clearTimeout(tickTimer);
     if (document.hidden) { return; }
+    if (esOpen && Date.now() - heard > 50e3) { unlive(); live(); }
     if (moving()) { renderBoard(); renderFlight(); renderChips(); if (pageApp) { renderPage(); } }
     tickTimer = setTimeout(tick, 1000);
   }
@@ -1668,8 +1706,9 @@ html { --z: 1; }
   if (q) { openPage(q, true); }
   if (wantSettings) { openSettings(); }
   loadHist(); loadWeek();
-  poll(true); tick(); run();
-  window.addEventListener('pageshow', function (e) { if (e.persisted) { poll(true); } });
+  poll(true); live(); tick(); run();
+  window.addEventListener('pageshow', function (e) { if (e.persisted) { unlive(); live(); } });
+  window.addEventListener('pagehide', function (e) { if (e.persisted) { unlive(); } });
 })();
 </script>
 </body>

@@ -62,6 +62,7 @@ func (st *Site) Mux() *authz.Mux {
 	mux.Public("/logout", handleLogout)
 
 	view("/api/overview", handleOverview)
+	view("/api/live", handleLive)
 	view("/api/pushes", handlePushes)
 	view("/api/week", handleWeek)
 	view("/api/app/{name}", handleApp)
