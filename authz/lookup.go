@@ -31,6 +31,7 @@ type lookup struct {
 	url    string
 	client *http.Client
 	now    func() time.Time
+	fresh  time.Duration // how long any answer is reused: freshFor, shorter in tests
 
 	mu       sync.Mutex
 	cache    map[[32]byte]*list.Element // keyed by the SHA-256 of the cookie, never the cookie itself
@@ -70,6 +71,7 @@ func newLookup(url string) *lookup {
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 		now:      time.Now,
+		fresh:    freshFor,
 		cache:    map[[32]byte]*list.Element{},
 		order:    list.New(),
 		inflight: map[[32]byte]*call{},
@@ -89,7 +91,7 @@ func (l *lookup) principal(cookie, user string, exp int64) (Principal, bool) {
 	if e := l.get(key); e != nil {
 		if !now.Before(e.exp) {
 			l.remove(key)
-		} else if now.Sub(e.at) < freshFor {
+		} else if now.Sub(e.at) < l.fresh {
 			who, ok := e.who, e.ok
 			l.mu.Unlock()
 			return who, ok

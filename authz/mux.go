@@ -95,6 +95,9 @@ func (m *Mux) serve(info RouteInfo, h http.HandlerFunc, w http.ResponseWriter, r
 		return
 	}
 	if p.Has(need) {
+		// A response that stays open (a live feed) ends once its sign-in is no longer good.
+		r, done := current().watch(r, need)
+		defer done()
 		h(w, r)
 		return
 	}
@@ -173,8 +176,9 @@ func NewServer(addr string, m *Mux) *http.Server {
 
 // settings is where to ask who holds a cookie.
 type settings struct {
-	lookup *lookup
-	now    func() time.Time
+	lookup  *lookup
+	now     func() time.Time
+	recheck time.Duration // how often an open response is asked about again (recheck.go)
 }
 
 var (
@@ -188,7 +192,7 @@ func fromEnv() *settings {
 	if me == "" {
 		me = "http://127.0.0.1:8209/api/me"
 	}
-	return &settings{lookup: newLookup(me), now: time.Now}
+	return &settings{lookup: newLookup(me), now: time.Now, recheck: recheckEvery}
 }
 
 func current() *settings {
@@ -200,9 +204,19 @@ func current() *settings {
 // SetForTest points the cookie check at a stand-in for osmosis-auth's /api/me, with an
 // empty cache, and returns what puts the real one back.
 func SetForTest(meURL string) (restore func()) {
+	return SetForTestEvery(meURL, 0)
+}
+
+// SetForTestEvery is SetForTest with open responses asked about again every `every`
+// instead of every 15 seconds, and answers reused no longer than that; 0 keeps both.
+func SetForTestEvery(meURL string, every time.Duration) (restore func()) {
+	s := &settings{lookup: newLookup(meURL), now: time.Now, recheck: recheckEvery}
+	if every > 0 {
+		s.recheck, s.lookup.fresh = every, every
+	}
 	mu.Lock()
 	old := cfg
-	cfg = &settings{lookup: newLookup(meURL), now: time.Now}
+	cfg = s
 	mu.Unlock()
 	return func() {
 		mu.Lock()
