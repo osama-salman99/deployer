@@ -88,9 +88,23 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
   }
 }
 *, *::before, *::after { box-sizing:border-box; margin:0; padding:0; }
-html { -webkit-text-size-adjust:100%; color:var(--ink); font-family:var(--sans); font-size:17px; line-height:1.35; letter-spacing:-.022em; }
-body { background:var(--bg); min-height:calc(100vh / var(--z, 1)); -webkit-font-smoothing:antialiased; -webkit-tap-highlight-color:transparent; }
-html.paged body { overflow:hidden; }
+html { -webkit-text-size-adjust:100%; color:var(--ink); font-family:var(--sans); font-size:17px; line-height:1.35; letter-spacing:-.022em;
+  -webkit-font-smoothing:antialiased; -webkit-tap-highlight-color:transparent; }
+/* The page never scrolls: the title and the tab bar stand still and only #main, between them, moves. */
+html, body { overflow:hidden; }
+body { background:var(--bg); height:calc(100vh / var(--z, 1)); height:calc(100dvh / var(--z, 1)); }
+.wrap { position:relative; display:flex; flex-direction:column; height:100%; }
+/* As an app on the home screen, iOS lays a page that can't scroll out 62pt short of the screen. The shell takes the
+   screen's own height instead, and what is fixed to the bottom is let down by the difference (--sink). */
+:root { --sink:0px; --tabbar-room:36px; }
+@media (display-mode: standalone) {
+  :root { --sink:calc(100% - 100vh / var(--z, 1)); }
+  body { height:calc(100vh / var(--z, 1)); }
+  .wrap { position:absolute; top:0; left:0; right:0; height:calc(100vh / var(--z, 1)); }
+}
+@media (display-mode: standalone) and (orientation: portrait) {
+  html #osmosis-ver { position:absolute; bottom:calc(24px + 100% - 100vh / var(--z, 1)); }
+}
 button, input, select { font:inherit; color:inherit; letter-spacing:inherit; }
 button { background:none; border:0; cursor:pointer; text-align:inherit; }
 a { color:inherit; text-decoration:none; }
@@ -101,22 +115,69 @@ svg.i { width:18px; height:18px; flex:none; fill:none; stroke:currentColor; stro
 .vh { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 
 /* ── the title ── */
-.top { max-width:720px; margin:0 auto; padding:calc(14px + env(safe-area-inset-top)) 16px 0; display:flex; align-items:flex-start; gap:12px; }
+.top { flex:none; padding:calc(14px + env(safe-area-inset-top)) 16px 4px; display:flex; align-items:center; gap:8px 14px; }
 @media (display-mode: standalone) and (orientation: portrait) {
   .top { padding-top:calc(14px + max(env(safe-area-inset-top), var(--safe-top-last, 0px)) + 1.75rem); }
 }
 html.ios-app .top { padding-top:calc(14px + max(env(safe-area-inset-top), var(--safe-top-last, 0px)) + 1.75rem); }
-.top .tl { flex:1; min-width:0; display:flex; flex-direction:column; gap:10px; }
-.top h1 { font-size:34px; line-height:41px; font-weight:700; letter-spacing:.01em; color:var(--tint); }
-.chips { display:flex; flex-wrap:wrap; gap:8px; min-height:28px; transition:opacity .2s; }
+.top h1 { font-size:28px; line-height:36px; font-weight:700; letter-spacing:.005em; color:var(--tint); }
+.chips { flex:1; min-width:0; display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; min-height:28px; transition:opacity .2s; }
 .chips.kept { opacity:.5; }   /* the verdict of a kept copy, faint until Deploy answers */
-.round { width:44px; height:44px; border-radius:50%; display:grid; place-items:center; flex:none; background:var(--surface); color:var(--ink);
-  box-shadow:var(--shadow); transition:transform .12s, background-color .12s; }
-.round svg.i { width:22px; height:22px; }
-.round:active { transform:scale(.94); background:var(--surface-2); transition-duration:60ms; }
-.top .round { margin-top:0; }
 
-main { max-width:720px; margin:0 auto; padding:18px 16px calc(132px + env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:22px; }
+main { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none; padding:14px 16px calc(var(--tabbar-room) + 12px);
+  -webkit-mask-image:linear-gradient(transparent, #000 14px); mask-image:linear-gradient(transparent, #000 14px); }
+main::-webkit-scrollbar { display:none; }
+.tab { max-width:720px; margin:0 auto; display:flex; flex-direction:column; gap:22px; }
+
+/* ── the tabs: a bar with a pill under the open one, which slides to the next and can be dragged there ── */
+.nav { position:relative; z-index:30; display:flex; flex:none; gap:2px; padding:3px; border-radius:999px; background:var(--surface); touch-action:pan-y;
+  box-shadow:0 0 0 1px var(--line), 0 10px 24px -10px rgba(0,0,0,.45); -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+.navlink { display:flex; align-items:center; justify-content:center; gap:8px; min-width:44px; height:44px; padding:0 18px; border-radius:999px; color:var(--soft);
+  font-size:15px; line-height:18px; font-weight:600; letter-spacing:0; white-space:nowrap; -webkit-user-drag:none; }
+.navlink svg { width:20px; height:20px; flex:none; fill:currentColor; }
+.navpill { position:absolute; z-index:1; left:0; top:0; overflow:hidden; border-radius:999px; background:var(--primary); pointer-events:none; will-change:transform;
+  transition:scale .2s ease, background-color .2s ease; }
+/* A copy of the tabs in the pill's own colour, held still while the pill moves over it. */
+.navink, .navink > div { position:absolute; left:0; top:0; }
+.navink { transition:opacity .15s; }
+.navink > div { transition:scale .2s ease; }
+.navink .navlink { color:var(--on-primary); }
+.nav.steer .navpill { transition:left .34s cubic-bezier(.3,1.3,.5,1), top .34s cubic-bezier(.3,1.3,.5,1), width .22s ease, scale .2s ease, background-color .2s ease; }
+.nav.steer .navink { transition:left .34s cubic-bezier(.3,1.3,.5,1), top .34s cubic-bezier(.3,1.3,.5,1), transform-origin .34s cubic-bezier(.3,1.3,.5,1), opacity .15s; }
+.nav.dragging .navpill { transition:width .22s ease, scale .2s ease; scale:1.07; }
+.nav.dragging .navink { transition:none; }
+.nav.dragging .navink > div { scale:.9346; }
+.nav.hovering .navpill { background:color-mix(in srgb, var(--primary) 16%, transparent); }
+.nav.hovering .navink { opacity:0; }
+.nav.hovering .navlink.over { color:var(--ink); }
+.nav.hovering a.navlink[aria-current] { color:var(--tint); }
+@media (max-width:719.98px) and (orientation:portrait), (max-width:719.98px) and (min-height:480.02px), (max-width:559.98px) {
+  :root { --tabbar-gap:max(calc(env(safe-area-inset-bottom) - 10px), 24px); --tabbar-room:calc(var(--tabbar-gap) + 72px); }
+  /* The version keeps the corner on the left. */
+  .nav { position:absolute; left:68px; right:12px; bottom:var(--tabbar-gap); max-width:420px; margin:0 auto; }
+  .navlink { flex:1 1 0; flex-direction:column; gap:3px; height:52px; padding:0 4px; font-size:11px; line-height:13px; }
+  .navlink svg { width:22px; height:22px; }
+  main { --fade:linear-gradient(transparent, #000 14px, #000 calc(100% - var(--tabbar-room) - 10px), transparent calc(100% - var(--tabbar-room) + 26px));
+    -webkit-mask-image:var(--fade); mask-image:var(--fade); }
+}
+
+/* Opening a tab: the old one leaves and the new one arrives a little way from the side it stands on. The title never
+   moves; the bar, the version and the notes are named so they stay in front, sharp and still. */
+:root { view-transition-name:none; }
+:root::view-transition { pointer-events:none; }
+#main { view-transition-name:tx-page; }
+#nav { view-transition-name:tx-bar; }
+#osmosis-ver { view-transition-name:tx-badge; }
+#conn { view-transition-name:tx-conn; }
+#toast { view-transition-name:tx-toast; }
+::view-transition-group(*) { animation:none; }
+::view-transition-old(*) { display:none; }
+::view-transition-new(*) { animation:none; mix-blend-mode:normal; }
+::view-transition-old(tx-page) { display:block; mix-blend-mode:normal; animation:tab-out .17s cubic-bezier(.4,0,1,1) both; }
+::view-transition-new(tx-page) { animation:tab-in .28s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes tab-out { to { opacity:0; transform:translateX(calc(-24px * var(--txd, 1))); } }
+@keyframes tab-in { from { opacity:0; transform:translateX(calc(24px * var(--txd, 1))); } }
+
 .card { background:var(--surface); border-radius:28px; box-shadow:var(--shadow); }
 h2.sh { font-size:20px; line-height:25px; font-weight:700; letter-spacing:-.01em; display:flex; align-items:center; gap:8px; padding:0 4px 10px; }
 h2.sh .n { color:var(--soft); font-weight:600; }
@@ -275,7 +336,7 @@ h2.sh .n { color:var(--soft); font-weight:600; }
 .empty b { color:var(--ink); font-size:17px; }
 
 /* ── one app, full screen ── */
-.page { position:fixed; inset:0; z-index:40; background:var(--bg); overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch;
+.page { position:fixed; inset:0 0 var(--sink); z-index:40; background:var(--bg); overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch;
   transform:translateX(100%); transition:transform .32s cubic-bezier(.2,.8,.2,1); will-change:transform; }
 .page.on { transform:none; }
 .page.instant { transition:none; }
@@ -394,7 +455,7 @@ input.sw:disabled { opacity:.45; cursor:default; }
 .off { display:flex; flex-direction:column; align-items:center; gap:10px; padding-top:6px; }
 
 /* the back button sits by the thumb, above the version badge in the corner */
-.back { position:fixed; z-index:41; left:16px; bottom:calc(max(env(safe-area-inset-bottom), 10px) + 50px); width:52px; height:52px; border-radius:50%;
+.back { position:fixed; z-index:41; left:16px; bottom:calc(max(env(safe-area-inset-bottom), 10px) + 50px + var(--sink)); width:52px; height:52px; border-radius:50%;
   display:grid; place-items:center; background:var(--primary); color:var(--on-primary); box-shadow:0 0 0 3px var(--bg), 0 2px 4px rgba(0,0,0,.18), 0 12px 28px -8px rgba(0,0,0,.5);
   opacity:0; transform:scale(.9); transition:opacity .2s, transform .2s; pointer-events:none; }
 .back.on { opacity:1; transform:none; pointer-events:auto; }
@@ -406,7 +467,7 @@ input.sw:disabled { opacity:.45; cursor:default; }
 .back:active { transform:scale(.93); transition-duration:60ms; }
 
 /* signed out, offline or Deploy not answering; a short note after an action. Clear of the badge and the back button. */
-.conn { position:fixed; z-index:42; left:80px; right:16px; max-width:440px; margin-left:auto; bottom:calc(max(env(safe-area-inset-bottom), 10px) + 48px);
+.conn { position:fixed; z-index:42; left:80px; right:16px; max-width:440px; margin-left:auto; bottom:calc(max(env(safe-area-inset-bottom), 10px, var(--tabbar-room) - 36px) + 48px + var(--sink));
   padding:8px 8px 8px 14px; border-radius:22px; display:flex; align-items:center; gap:10px; min-height:56px; background:var(--surface);
   box-shadow:0 1px 2px rgba(0,0,0,.12), 0 10px 26px -10px rgba(0,0,0,.45); font-size:15px; border-left:4px solid var(--amber); }
 .conn.red { border-left-color:var(--red); }
@@ -414,15 +475,15 @@ input.sw:disabled { opacity:.45; cursor:default; }
 .conn .cm { flex:1; min-width:0; display:flex; flex-direction:column; line-height:1.25; }
 .conn .cm b { font-weight:600; } .conn .cm span { color:var(--soft); font-size:13px; letter-spacing:0; }
 .toast { position:fixed; z-index:60; left:80px; right:16px; margin:0 auto; width:max-content; max-width:calc(100% - 96px);
-  bottom:calc(max(env(safe-area-inset-bottom), 10px) + 56px); padding:12px 18px; border-radius:16px; background:var(--ink); color:var(--bg);
+  bottom:calc(max(env(safe-area-inset-bottom), 10px, var(--tabbar-room) - 36px) + 56px + var(--sink)); padding:12px 18px; border-radius:16px; background:var(--ink); color:var(--bg);
   font-size:15px; font-weight:600; letter-spacing:0; opacity:0; transform:translateY(6px); transition:opacity .2s, transform .2s; pointer-events:none; }
 .toast.on { opacity:1; transform:none; }
-body.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px) + 118px); }
+html.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px, var(--tabbar-room) - 36px) + 118px + var(--sink)); }
 
-/* sheets (Settings, adding an app) */
-.scrim { position:fixed; inset:0; z-index:50; background:var(--scrim); opacity:0; transition:opacity .28s; }
+/* sheets (adding an app) */
+.scrim { position:fixed; inset:0 0 var(--sink); z-index:50; background:var(--scrim); opacity:0; transition:opacity .28s; }
 .scrim.on { opacity:1; }
-.sheet { position:fixed; left:0; right:0; bottom:0; z-index:51; margin:0 auto; width:min(100%, 640px); max-height:calc(94vh / var(--z, 1)); display:flex; flex-direction:column;
+.sheet { position:fixed; left:0; right:0; bottom:var(--sink); z-index:51; margin:0 auto; width:min(100%, 640px); max-height:calc(94vh / var(--z, 1)); display:flex; flex-direction:column;
   background:var(--surface); border-radius:28px 28px 0 0; box-shadow:0 -10px 40px -20px rgba(0,0,0,.4);
   transform:translateY(100%); transition:transform .32s cubic-bezier(.2,.8,.3,1); }
 .sheet.on { transform:none; }
@@ -436,69 +497,65 @@ body.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px) + 118px
 .sheet .stop .tb.l { text-align:left; } .sheet .stop .tb.r { text-align:right; font-weight:600; }
 .sheet .stop .tb:active { opacity:.5; }
 .sheet .body { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:4px 16px calc(24px + env(safe-area-inset-bottom)); }
-.sheet .body .rows .it { border-color:var(--line); }
+.setc { padding:6px 16px; }
+.setc .rows .it { border-color:var(--line); }
 
 @media (hover: hover) and (pointer: fine) {
   .tile:hover .dial .ic { background:color-mix(in srgb, var(--surface-2) 70%, var(--line)); }
   .ent:hover, button.rh:hover { background:var(--surface-2); }
   .btn:hover { filter:brightness(1.06); }
-  .round:hover, .rb:hover .o { background:var(--surface-2); }
+  .rb:hover .o { background:var(--surface-2); }
   .back:hover { filter:brightness(1.08); }
   .rb.primary:hover .o { background:var(--primary); filter:brightness(1.08); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .more, .chev, input.sw::after, .tile, .btn, .round, .back, .lane .chipb, .lane .trail, .ring .arc { transition:none !important; }
+  .more, .chev, input.sw::after, .tile, .btn, .back, .navpill, .navink, .navink > div, .lane .chipb, .lane .trail, .ring .arc { transition:none !important; }
   .st.run .sm svg, .strip i.run, .chip.blue.dot::before { animation:none; }
+  .nav .navpill, .nav .navink, .nav .navink > div { transition:none !important; }
 }
 
-/* Tablets and computers (720px and wider): columns, read top to bottom, left then right, and the whole page
-   scrolls as one. Home: the apps, what needs you and what is on the way on the left; the history on the right.
-   One app: its state and buttons first, then its releases, then installs and settings. From 1120px the page
-   fills the width, and an app's page takes three columns. */
+/* Tablets and computers: the tabs stand in the title line. Apps: bigger dials across the page. Activity: the week's
+   chart fills the left, the timeline scrolls at the right. One app: its state and buttons first, then its releases,
+   then installs and settings, in columns read top to bottom, left then right. */
 @media (min-width:720px) {
-  .top, main, .pw { max-width:none; }
-  main { display:block; columns:2; column-gap:24px; }
-  main > * { break-inside:avoid; }
-  main > * + * { margin-top:22px; }
-  /* Padding, not margin: a margin at the top of a column can be dropped. */
-  main > #history { break-before:column; margin-top:0; }
-  main > #need:empty + #board { margin-top:0; }
-  .pw { display:block; columns:2; column-gap:24px; }
+  .pw { max-width:none; display:block; columns:2; column-gap:24px; }
   .pw > * { break-inside:avoid; }
   .pw > * + * { margin-top:26px; }
   .pw > .ins, .pw > .set:not(.ins ~ .set), .pw > .off:not(.ins ~ .off):not(.set ~ .off) { break-before:column; margin-top:0; }
   .rung .more p { max-width:68ch; }
 }
 @media (min-width:1120px) {
-  main { column-gap:32px; }
   .pw { columns:3; column-gap:32px; }
   .pw > .rel { break-before:column; margin-top:0; }
 }
-/* A screen that is also tall (760px or more): the home page is held to the screen. Left: what needs you,
-   the apps, what is on the way and the week's chart, which grows into the room left over. Right: the
-   timeline, scrolling inside its column, so both columns reach the bottom. */
-@media (min-width:720px) and (min-height:760px) {
-  body { display:grid; grid-template-rows:auto 1fr; }
-  /* Same for the title line: at its content's width it sat in the middle of the page. */
-  .top { width:100%; }
-  /* width:100%: in the body's grid, main's auto side margins would size it to its content instead, so its columns
-     started narrow while the page loaded, the board picked 3 tiles a row, and kept that once the page filled out. */
-  main { display:grid; columns:auto; width:100%; grid-template-columns:repeat(2, minmax(0, 1fr)); grid-template-rows:auto auto auto auto minmax(0, 1fr);
-    row-gap:0; padding-bottom:calc(36px + env(safe-area-inset-bottom)); }
-  main > * + * { margin-top:0; }
-  main > #need { grid-area:1 / 1; margin-bottom:22px; }
-  main > #board { grid-area:2 / 1; }
-  main > #flight { grid-area:3 / 1; margin-top:22px; }
-  main > #history { display:contents; }
-  #history > .sh { grid-area:4 / 1; margin-top:22px; }
-  #history > #week { grid-area:5 / 1; }
-  /* contain:size: the timeline takes the height the left column sets, never the other way round. */
-  #history > #tline { grid-area:1 / 2 / -1 / 3; contain:size; overflow-y:auto; overscroll-behavior:contain; background-attachment:local; }
-  .week .dots { flex:1; align-items:stretch; }
+@media (min-width:720px) and (min-height:480.02px), (min-width:1000.02px) {
+  .top { width:100%; max-width:1288px; margin:0 auto; padding-left:24px; padding-right:24px; }
+  .chips { justify-content:flex-start; }
+  main { padding-left:24px; padding-right:24px; }
+  .tab { max-width:1240px; }
+  #t-settings { max-width:720px; }
+  .need:not(:empty) { display:grid; grid-template-columns:repeat(auto-fit, minmax(340px, 1fr)); gap:12px; }
+  .board { padding:26px 14px 12px; }
+  .board .tile { gap:4px; padding-bottom:20px; }
+  .board .tile .nm { font-size:15px; line-height:20px; }
+  .board .tile .vr { font-size:14px; line-height:18px; }
+  .board .dial { width:96px; height:96px; margin-bottom:6px; }
+  .board .ring circle { stroke-width:3; }
+  .board .dial .ic { inset:9px; font-size:28px; }
+  .board .dial .ic img { width:44px; height:44px; }
+  .board .dial .mk { width:28px; height:28px; top:1px; right:1px; }
+  .board .dial .mk svg.i { width:16px; height:16px; }
+  .flight { padding:20px 24px 14px; }
+  #t-activity { height:100%; min-height:300px; display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); grid-template-rows:minmax(0, 1fr); gap:32px; }
+  .week { padding:22px 20px 18px; gap:16px; height:min(100%, 480px); }
+  .week .dots { flex:1; align-items:stretch; gap:10px; }
+  .dc .cn, .dc .dl { font-size:14px; line-height:18px; }
   .dc .bx { flex:1; height:auto; min-height:96px; position:relative; }
-  .dc .br { position:absolute; bottom:0; left:50%; transform:translateX(-50%); height:max(4px, var(--p)) !important; }
+  .dc .br { width:min(56px, 72%); border-radius:10px 10px 4px 4px; position:absolute; bottom:0; left:50%; transform:translateX(-50%); height:max(4px, var(--p)) !important; }
   .dc .br.z { height:2px !important; }
   .dc .br i.f { height:max(3px, var(--pf)) !important; }
+  .tline { overflow-y:auto; overscroll-behavior:contain; background-attachment:local; scrollbar-width:none; padding-bottom:28px;
+    -webkit-mask-image:linear-gradient(#000 calc(100% - 40px), transparent); mask-image:linear-gradient(#000 calc(100% - 40px), transparent); }
 }
 
 /* Big monitors and TVs: the page grows as a whole to fill the screen . Under zoom,
@@ -510,28 +567,22 @@ html { --z: 1; }
 @media (min-width: 2880px) and (min-height: 1600px) { html { zoom: 2; --z: 2; } }
 @media (min-width: 3600px) and (min-height: 2000px) { html { zoom: 2.5; --z: 2.5; } }
 /* A phone on its side (the phone lies flat, a thumb at each end, mostly the right one): read on the left, tap on the right.
-   Home: one thin title line; the history keeps its own scroll on the left, the apps stand on the right, Settings in the
-   lower right corner. One app: its buttons and Back are a column at the right edge. Sheets are a panel at that edge
+   One thin title line; the tabs are a rail in the lower right corner. Activity: the week stands still on the left.
+   One app: its buttons and Back are a column at the right edge. Sheets are a panel at that edge
    (osmosis-sheet.js), their buttons at the foot. */
 @media (orientation: landscape) and (min-width: 560px) and (max-width: 1000px) and (max-height: 480px) {
   :root { --el:max(16px, env(safe-area-inset-left)); --er:max(16px, env(safe-area-inset-right)); --eb:max(12px, env(safe-area-inset-bottom)); --bar:48px; }
-  .top { position:sticky; top:0; z-index:5; height:var(--bar); padding:0 var(--er) 0 var(--el); align-items:center; background:var(--bg); }
-  .top .tl { flex-direction:row; align-items:center; gap:14px; }
+  .top { height:var(--bar); padding:0 var(--er) 0 var(--el); }
   .top h1 { font-size:24px; line-height:30px; }
-  .chips { flex-wrap:nowrap; overflow:hidden; }
-  .top .round { position:fixed; z-index:30; right:calc(var(--er) + 4px); bottom:calc(var(--eb) + 4px); width:48px; height:48px; background:var(--surface-2);
-    box-shadow:0 0 0 1px var(--line), 0 10px 24px -8px rgba(0,0,0,.5); }
-  main { display:grid; columns:auto; grid-template-columns:minmax(0, 1fr) minmax(0, 1.6fr); grid-template-rows:auto auto auto 1fr; column-gap:18px; row-gap:0;
-    padding:0 var(--er) var(--eb) var(--el); }
-  main > * + * { margin-top:0; }
-  main > #need { grid-area:1 / 2; margin-bottom:12px; }
-  main > #need:empty { margin:0; }
-  main > #board { grid-area:2 / 2; }
-  main > #flight { grid-area:3 / 2; margin-top:12px; }
-  main > #history { grid-area:1 / 1 / -1 / 2; position:sticky; top:var(--bar); align-self:start; height:calc(100vh - var(--bar)); height:calc(100dvh - var(--bar));
-    margin:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none; padding-bottom:calc(var(--eb) + 44px); }
-  #history::-webkit-scrollbar { display:none; }
-  #history > .sh { display:none; }
+  .chips { flex-wrap:nowrap; justify-content:flex-start; overflow:hidden; }
+  .nav { position:absolute; right:max(12px, env(safe-area-inset-right)); bottom:var(--eb); flex-direction:column; width:66px; border-radius:23px; touch-action:none; }
+  .navlink { flex-direction:column; gap:3px; height:54px; padding:0; border-radius:20px; font-size:11px; line-height:13px; }
+  .navlink svg { width:22px; height:22px; }
+  .navpill { border-radius:20px; }
+  main { padding:4px calc(max(12px, env(safe-area-inset-right)) + 80px) calc(var(--eb) + 44px) var(--el); -webkit-mask-image:none; mask-image:none; }
+  .tab { max-width:none; gap:12px; }
+  #t-activity { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1.3fr); gap:18px; align-items:start; }
+  #week { position:sticky; top:0; }
   .week { padding:12px 10px 10px; gap:8px; border-radius:22px; }
   .dc .bx { height:72px; }
   .wk { gap:4px 10px; }
@@ -541,9 +592,7 @@ html { --z: 1; }
   .ent { gap:10px; min-height:50px; }
   .ent .nd { width:32px; }
   .ent .tx b { font-size:15px; }
-  /* Five to a row, the last one from the left, so the corner under the thumb is free for Settings. A last row that
-     reaches that corner gets room below it. */
-  .board { padding:10px 6px 2px; justify-content:flex-start; border-radius:22px; }
+  .board { padding:10px 6px 2px; border-radius:22px; }
   .tile { gap:0; padding:2px 2px 7px; border-radius:16px; }
   .tile .nm { font-size:12px; line-height:15px; }
   .tile .vr { font-size:12px; line-height:14px; }
@@ -551,7 +600,6 @@ html { --z: 1; }
   .board .dial .ic { inset:5px; }
   .board .dial .ic img { width:24px; height:24px; }
   .board .dial .mk { width:20px; height:20px; top:-3px; right:-3px; }
-  .board:has(> .tile:last-child:nth-child(5n)), .board:has(> .tile:last-child:nth-child(5n + 4)) { margin-bottom:60px; }
 
   .page { will-change:auto; }   /* its buttons stand still while it scrolls */
   .pw { padding:14px calc(var(--er) + 84px) calc(var(--eb) + 44px) var(--el); column-gap:18px; }
@@ -574,7 +622,7 @@ html { --z: 1; }
 
   .conn { left:auto; right:calc(var(--er) + 84px); width:min(440px, 60vw); bottom:var(--eb); }
   .toast { left:var(--el); right:calc(var(--er) + 84px); bottom:var(--eb); }
-  body.conn-on .toast { bottom:calc(var(--eb) + 66px); }
+  html.conn-on .toast { bottom:calc(var(--eb) + 66px); }
 
   .osmosis-sheet-side .grip { padding:6px var(--er) 0 16px; }
   .osmosis-sheet-side .grab { display:none; }
@@ -588,33 +636,32 @@ html { --z: 1; }
   .osmosis-sheet-side.osmosis-sheet-keys .stop .tb { position:static; min-height:44px; background:none; box-shadow:none; padding:0 4px; }
   .osmosis-sheet-side.osmosis-sheet-keys .body { padding-bottom:16px; }
 }
-/* In a browser tab the screen is shorter still: the title line is within reach, so Settings stays in it. */
-@media (orientation: landscape) and (min-width: 560px) and (max-width: 1000px) and (max-height: 375px) {
-  .top .round { position:static; width:44px; height:44px; box-shadow:none; }
-  .board:has(> .tile:last-child:nth-child(5n)), .board:has(> .tile:last-child:nth-child(5n + 4)) { margin-bottom:0; }
-}
 </style>
 </head>
 <body>
+<div class="wrap">
 <header class="top" id="top">
-  <div class="tl"><h1>Deploy</h1><div class="chips" id="chips" aria-live="polite"></div></div>
-  <button type="button" class="round" id="gear" aria-label="Settings">
-    <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>
-  </button>
+  <h1>Deploy</h1><div class="chips" id="chips" aria-live="polite"></div>
+  <nav class="nav" id="nav" aria-label="Tabs"><span class="navpill" aria-hidden="true"></span><a class="navlink" href="/" data-tab="apps"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2.6"/><rect x="13" y="3" width="8" height="8" rx="2.6"/><rect x="3" y="13" width="8" height="8" rx="2.6"/><rect x="13" y="13" width="8" height="8" rx="2.6"/></svg><span>Apps</span></a><a class="navlink" href="/activity" data-tab="activity"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="12" width="4.8" height="9" rx="1.8"/><rect x="9.6" y="3" width="4.8" height="18" rx="1.8"/><rect x="16.2" y="8" width="4.8" height="13" rx="1.8"/></svg><span>Activity</span></a><a class="navlink" href="/settings" data-tab="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.47.47 0 0 0-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.47.47 0 0 0-.59.22L2.74 8.87a.48.48 0 0 0 .12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.48.48 0 0 0-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg><span>Settings</span></a></nav>
 </header>
 <main id="main">
-  <section class="need" id="need" aria-label="Needs you"></section>
-  <section class="card board" id="board" aria-label="Apps"></section>
-  <section class="card flight" id="flight" aria-label="On the way" hidden>
-    <div class="stations" id="stations"></div>
-    <div class="lanes" id="lanes-box"><div class="guides" id="guides" aria-hidden="true"></div><div id="lanes"></div></div>
-  </section>
-  <section id="history" aria-labelledby="h-recent">
-    <h2 class="sh" id="h-recent">Recent</h2>
+  <div class="tab" id="t-apps">
+    <section class="need" id="need" aria-label="Needs you"></section>
+    <section class="card board" id="board" aria-label="Apps"></section>
+    <section class="card flight" id="flight" aria-label="On the way" hidden>
+      <div class="stations" id="stations"></div>
+      <div class="lanes" id="lanes-box"><div class="guides" id="guides" aria-hidden="true"></div><div id="lanes"></div></div>
+    </section>
+  </div>
+  <div class="tab" id="t-activity" hidden>
     <div class="card week" id="week"></div>
     <div class="tline" id="tline"></div>
-  </section>
+  </div>
+  <div class="tab" id="t-settings" hidden>
+    <div class="card setc" id="settings-body"></div>
+  </div>
 </main>
+</div>
 <div class="page" id="page" role="dialog" aria-modal="true" aria-labelledby="page-title" hidden><div class="pw" id="pbody"></div></div>
 <button type="button" class="back" id="back" aria-label="Back to all apps" tabindex="-1">
   <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
@@ -633,6 +680,8 @@ html { --z: 1; }
 
   // ---------- small helpers ----------
   function $(id) { return document.getElementById(id); }
+  // What covers the whole screen, or is fixed to its foot, hangs on <html>: iOS cuts it off inside a page that can't scroll.
+  ['page', 'back', 'conn', 'toast'].forEach(function (id) { document.documentElement.appendChild($(id)); });
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
   var skew = 0;                                  // server clock minus this phone's, from each answer's Date header
@@ -821,7 +870,7 @@ html { --z: 1; }
     if (c === 'out') { $('signin').href = osmosisRoot.replace('https://', 'https://auth.') + '/?next=' + encodeURIComponent(location.href); }
     bar.classList.toggle('red', c === 'down');
     bar.hidden = c === 'ok';
-    document.body.classList.toggle('conn-on', c !== 'ok');
+    document.documentElement.classList.toggle('conn-on', c !== 'ok');
     if (c === 'ok') { poll(true); live(); }
   }
   // Every call: {ok, status, data, text}. A refused write carries the server's own sentence in text.
@@ -837,7 +886,7 @@ html { --z: 1; }
     return p.then(function (r) {
       var d = r.headers && r.headers.get('Date'); if (d) { var t = Date.parse(d); if (t) { skew = t - Date.now(); } }
       if (r.type === 'opaqueredirect' || r.status === 401) { forgetKept(); setConn('out'); return { ok: false, status: 401, text: 'Signed out' }; }
-      if (r.status === 403 && (!opts || !opts.method || opts.method === 'GET')) { forgetKept(); }
+      if (r.status === 403 && path !== '/api/settings' && (!opts || !opts.method || opts.method === 'GET')) { forgetKept(); }
       if (r.status >= 500 && (!opts || !opts.method || opts.method === 'GET')) { setConn('down'); }
       else if (conn !== 'out') { setConn('ok'); }
       return r.text().then(function (t) {
@@ -881,6 +930,9 @@ html { --z: 1; }
   var openLane = '';                // the one lane opened by a tap
   var openSet = {};                 // other folded parts opened by a tap, by key
   var pageApp = '';                 // the app shown full screen
+  var TABS = ['apps', 'activity', 'settings'], PATHS = { apps: '/', activity: '/activity', settings: '/settings' };
+  var tab = location.pathname === PATHS.activity ? 'activity' : location.pathname === PATHS.settings ? 'settings' : 'apps';
+  var tops = {};                    // how far down each tab was left
   var busy = {};                    // actions in flight, by key: the button says what it is doing
   var errs = {};                    // a refused action's reason, by key, shown next to its button
 
@@ -998,7 +1050,7 @@ html { --z: 1; }
     });
   }
 
-  function render() { renderChips(); renderBoard(); renderNeed(); renderFlight(); if (pageApp) { renderPage(); } if ($('settings-body')) { renderSettings(); } }
+  function render() { renderChips(); renderBoard(); renderNeed(); renderFlight(); if (pageApp) { renderPage(); } renderSettings(); }
 
   // ---------- the chips under the title: the verdict, and who installs ----------
   function renderChips() {
@@ -1063,13 +1115,15 @@ html { --z: 1; }
       + '<circle class="arc" cx="32" cy="32" r="30"' + (timed ? ' data-from="' + st.from + '" data-typ="' + st.typ + '" style="stroke-dashoffset:' + off + '"' : '') + '/></svg>'
       + icon(a.name) + markOf(st) + '</span>';
   }
-  var cols = 4;
+  var cols = 4, roomy = matchMedia('(min-width:720px) and (min-height:480.02px), (min-width:1000.02px)');   // as in the styles: bigger dials
   function pickCols(n) {
-    var w = $('board').clientWidth - 12, most = Math.max(3, Math.min(8, Math.floor(w / 86))), best = most, gap = 99;
+    var bw = $('board').clientWidth; if (!bw) { return cols; }   // its tab is not open
+    var w = bw - 12, most = Math.max(3, Math.min(8, Math.floor(w / (roomy.matches ? 132 : 86)))), best = most, gap = 99;
     for (var c = most; c >= Math.max(4, most - 2); c--) { var g = (c - n % c) % c; if (g < gap) { gap = g; best = c; } }
     return n ? best : most;
   }
   function renderBoard() {
+    if (tab !== 'apps') { return; }
     var box = $('board'), apps = ((ov && ov.apps) || []).slice().sort(function (x, y) { return label(x.name).localeCompare(label(y.name)); });
     var c = pickCols(apps.length || 15); if (c !== cols) { cols = c; box.style.setProperty('--cols', c); }
     if (!ov) {
@@ -1095,8 +1149,8 @@ html { --z: 1; }
   var touchedAt = 0, needLater = 0;
   ['pointerdown', 'touchstart', 'wheel'].forEach(function (t) { document.addEventListener(t, function (e) { if (e.pointerType === 'mouse') { return; } touchedAt = Date.now(); }, { passive: true, capture: true }); });
   $('main').addEventListener('scroll', function () { touchedAt = Date.now(); }, { passive: true });
-  window.addEventListener('scroll', function () { touchedAt = Date.now(); }, { passive: true });
   function renderNeed() {
+    if (tab !== 'apps') { return; }
     var box = $('need'), items = [];
     if (ov) {
       (ov.apps || []).forEach(function (a) {
@@ -1170,6 +1224,7 @@ html { --z: 1; }
     }
   }
   function renderFlight() {
+    if (tab !== 'apps') { return; }
     var ls = lanes(), box = $('flight');
     showBox(box, ls.length > 0);
     if (!ls.length) { patch($('lanes'), [], false); return; }
@@ -1525,9 +1580,8 @@ html { --z: 1; }
     pageApp = name; confirmOff = ''; checks = {}; openRel = '';
     var pg = $('page');
     pg.scrollTop = 0; awayY = 0; $('back').classList.remove('away'); $('pbody')._h = null; renderPage(); loadDetail(name);
-    address('/?app=' + encodeURIComponent(name));
+    address(here());
     pg.hidden = false; pg.classList.toggle('instant', !!instant);
-    document.documentElement.classList.add('paged');
     var go = function () { pg.classList.add('on'); $('back').classList.add('on'); $('back').tabIndex = 0; };
     if (instant) { go(); requestAnimationFrame(function () { pg.classList.remove('instant'); }); }
     else { void pg.offsetWidth; requestAnimationFrame(go); }
@@ -1536,9 +1590,8 @@ html { --z: 1; }
   function closePage() {
     if (!pageApp) { return; }
     var pg = $('page'); pageApp = '';
-    address('/');
+    address(here());
     pg.classList.remove('on'); $('back').classList.remove('on'); $('back').tabIndex = -1;
-    document.documentElement.classList.remove('paged');
     var done = function () { if (!pageApp) { pg.hidden = true; } };
     setTimeout(done, still.matches ? 260 : 420);
   }
@@ -1555,7 +1608,7 @@ html { --z: 1; }
     bk.classList.toggle('away', away);
   }, { passive: true });
 
-  // ---------- sheets: Settings and adding an app ----------
+  // ---------- sheets: adding an app ----------
   function makeSheet(title, left, right, bodyId, bodyHTML) {
     closeSheet(true);
     var scrim = document.createElement('div'); scrim.className = 'scrim'; scrim.id = 'scrim';
@@ -1576,29 +1629,27 @@ html { --z: 1; }
   function closeSheet(instant, ms) {
     var el = $('sheet'), sc = $('scrim');
     if (!el) { return; }
-    var wasSettings = !!$('settings-body');
-    el.id = ''; if (sc) { sc.id = ''; } var b = el.querySelector('#settings-body'); if (b) { b.id = ''; }
-    if (wasSettings && location.pathname === '/settings') { address(pageApp ? '/?app=' + encodeURIComponent(pageApp) : '/'); }
+    el.id = ''; if (sc) { sc.id = ''; }
     var gone = function () { el.remove(); if (sc) { sc.remove(); } };
     if (instant) { gone(); return; }
     if (sc) { sc.classList.remove('on'); }
     if (el.osmosisSheet) { el.classList.remove('on'); el.osmosisSheet.close(typeof ms === 'number' ? ms : 0, gone); return; }
     el.classList.remove('on'); setTimeout(gone, 340);
   }
+  // ---------- settings ----------
   var sDraft = null;
-  function openSettings() {
-    makeSheet('Settings', '', '<button type="button" class="tb r" data-close="1">Done</button>', 'settings-body', '');
-    address('/settings');
-    renderSettings(); loadSettings();
-  }
-  $('gear').addEventListener('click', openSettings);
   function loadSettings() {
-    return api('/api/settings').then(function (r) { settings = r.ok && r.data ? r.data : { failed: r.text || 'Not loaded' }; renderSettings(); });
+    return api('/api/settings').then(function (r) {
+      if (r.ok && r.data) { settings = r.data; } else if (!settings || settings.failed) { settings = { failed: r.text || 'Not loaded' }; }
+      renderSettings();
+    });
   }
+  // The typed token and secret go, from the draft and from the fields.
+  function clearDraft() { sDraft = null; renderSettings(); var f = $('settings-body').querySelector('form'); if (f) { f.reset(); } }
   function renderSettings() {
     var box = $('settings-body');
-    if (!box) { return; }
     var rows = [];
+    if (!settings || settings.failed) { box._h = null; }
     if (!settings) { box.innerHTML = '<div class="empty">' + I.spin + '<b>Loading</b></div>'; return; }
     if (settings.failed) { box.innerHTML = '<div class="empty">' + I.warn + '<b>' + esc(settings.failed) + '</b></div>'; return; }
     var both = settings.github_token && settings.webhook_secret, gk = 's:gh', gOpen = !!openSet[gk];
@@ -1619,7 +1670,7 @@ html { --z: 1; }
     rows.push('<div class="it"><div class="hit"><span class="sy">' + I.rocket + '</span><span class="name">Who installs</span>' + who + '</div></div>');
     rows.push('<div class="it"><button type="button" class="hit" data-act="addapp"><span class="sy">' + I.plus + '</span><span class="name">Add an app</span>' + I.chev + '</button></div>');
     rows.push('<div class="it"><a class="hit" href="/logout"><span class="sy" style="color:var(--red)">' + I.out + '</span><span class="name" style="color:var(--red)">Sign out</span></a></div>');
-    var html = '<div class="body" id="settings-body"><div class="rows">' + rows.join('') + '</div></div>';
+    var html = '<div class="card setc" id="settings-body"><div class="rows">' + rows.join('') + '</div></div>';
     if (box._h !== html) { morph(box, frag(html)); box._h = html; }
     box.querySelectorAll('input[type=checkbox]').forEach(function (c) { c.checked = c.hasAttribute('checked'); });
   }
@@ -1714,8 +1765,8 @@ html { --z: 1; }
         var d0 = drafts[name]; if (!d0) { return; }
         act('save:' + name, { path: '/api/app/' + encodeURIComponent(name) + '/settings', method: 'PUT', body: d0 }, L + ' saved', function () { delete drafts[name]; loadDetail(name); });
       }
-      else if (a === 'ghsave') { act('s:gh', { path: '/api/settings', method: 'PUT', body: Object.assign({}, maskedSettings(), sDraft) }, 'GitHub saved', function () { sDraft = null; loadSettings(); }); }
-      else if (a === 'ghdiscard') { sDraft = null; renderSettings(); }
+      else if (a === 'ghsave') { act('s:gh', { path: '/api/settings', method: 'PUT', body: Object.assign({}, maskedSettings(), sDraft) }, 'GitHub saved', function () { clearDraft(); loadSettings(); }); }
+      else if (a === 'ghdiscard') { clearDraft(); }
       else if (a === 'addapp') { openAdd(); }
       else if (a === 'addsave') { addApp(); }
       return;
@@ -1732,7 +1783,7 @@ html { --z: 1; }
       openSet[k] = !openSet[k]; if (!openSet[k]) { delete openSet[k]; }
       it.classList.toggle('open', !!openSet[k]); tg.setAttribute('aria-expanded', !!openSet[k]);
       var pb = $('pbody'); if (pb && pb.contains(tg)) { pb._h = null; }
-      var sb = $('settings-body'); if (sb && sb.contains(tg)) { sb._h = null; }
+      if ($('settings-body').contains(tg)) { $('settings-body')._h = null; }
       return;
     }
     var ap = t.closest('[data-app]');
@@ -1762,35 +1813,188 @@ html { --z: 1; }
     }
   });
   $('main').addEventListener('click', onClick);
+  $('main').addEventListener('input', onInput);
+  $('main').addEventListener('change', onInput);
   $('page').addEventListener('click', onClick);
   $('page').addEventListener('pointerdown', function (e) { var r = e.target.closest('[data-act="rel"]'); if (r) { loadNote(r.dataset.name, r.dataset.tag); } }, { passive: true });
   $('page').addEventListener('input', onInput);
   $('page').addEventListener('change', onInput);
 
-  // Deploy is one page: the address follows the open app or sheet, and is only ever replaced, never added to.
+  // Deploy is one page: the address follows the open tab and app, and is only ever replaced, never added to.
+  function here() { return PATHS[tab] + (pageApp ? '?app=' + encodeURIComponent(pageApp) : ''); }
   function address(to) { if (location.pathname + location.search !== to) { try { history.replaceState(null, '', to); } catch (e) {} } }
 
+  // ---------- the tabs ----------
+  // The bar and its pill work as Health's do: the pill springs to the tab you open, can be dragged there, shows a pale
+  // preview under a mouse, and a sideways flick of the page opens the neighbour.
+  var nav = $('nav'), pill = nav.querySelector('.navpill'), links = Array.prototype.slice.call(nav.querySelectorAll('a.navlink'));
+  var ink = document.createElement('div'); ink.className = 'navink'; ink.appendChild(document.createElement('div')); pill.appendChild(ink);
+  var PILL_SLIDE = 500, SPRING = [0, .062, .204, .377, .548, .7, .822, .913, .976, 1.016, 1.037, 1.045, 1.045, 1.04, 1.032, 1.024, 1.017, 1.01, 1.006, 1.002, 1];
+  // The spring and a little stretch on the way (as a drop would), worked out as frames the browser only has to join up:
+  // that way the slide runs beside the page's own work and never stalls while the new tab draws.
+  var PILL_KEYS = (function () {
+    var out = [], n = 40;
+    function spring(t) { var i = Math.min(SPRING.length - 2, Math.floor(t * (SPRING.length - 1))), f = t * (SPRING.length - 1) - i; return SPRING[i] + (SPRING[i + 1] - SPRING[i]) * f; }
+    function bez(a, b, u) { return 3 * a * u * (1 - u) * (1 - u) + 3 * b * u * u * (1 - u) + u * u * u; }
+    function ease(t) { var lo = 0, hi = 1; for (var k = 0; k < 30; k++) { var m = (lo + hi) / 2; if (bez(.3, .3, m) < t) { lo = m; } else { hi = m; } } return bez(0, 1, (lo + hi) / 2); }
+    function stretch(p, peak) { return 1 + (peak - 1) * (p < .35 ? p / .35 : (1 - p) / .65); }
+    for (var i = 0; i <= n; i++) { var p = ease(i / n); out.push({ at: i / n, k: spring(i / n), sx: stretch(p, 1.08), sy: stretch(p, .88) }); }
+    return out;
+  })();
+  var drag = null, hovering = null, steering = false, rest = 0, swallow = false, trip = 0, goingTo = '';
+  function linkOf(t) { return links[TABS.indexOf(t)]; }
+  function navZoom() { return nav.offsetWidth ? nav.getBoundingClientRect().width / nav.offsetWidth : 1; }   // big screens show the page enlarged
+  function inkIn() {
+    var box = ink.firstChild; box.textContent = '';
+    links.forEach(function (a) {
+      var c = document.createElement('span'); c.className = 'navlink'; c.innerHTML = a.innerHTML;
+      c.style.cssText = 'position:absolute;left:' + a.offsetLeft + 'px;top:' + a.offsetTop + 'px;width:' + a.offsetWidth + 'px;height:' + a.offsetHeight + 'px';
+      box.appendChild(c);
+    });
+  }
+  function pillAt(x, y, w, h) {
+    pill.style.left = x + 'px'; pill.style.top = y + 'px'; pill.style.width = w + 'px'; pill.style.height = h + 'px';
+    ink.style.left = -x + 'px'; ink.style.top = -y + 'px';
+    ink.style.transformOrigin = ink.firstChild.style.transformOrigin = (x + w / 2) + 'px ' + (y + h / 2) + 'px';
+  }
+  function put(a) { pillAt(a.offsetLeft, a.offsetTop, a.offsetWidth, a.offsetHeight); }
+  function lightUp(a) { links.forEach(function (l) { l.classList.toggle('over', l === a); }); }
+  // Slides the pill from wherever it is drawn now (mid-slide and mid-drag included) to the open tab.
+  function pillGo() {
+    var a = linkOf(tab), z = navZoom(), n = nav.getBoundingClientRect(), r = pill.getBoundingClientRect();
+    var w = parseFloat(getComputedStyle(pill).width) || a.offsetWidth;
+    var dx = (r.left + r.width / 2 - n.left) / z - nav.clientLeft - w / 2 - a.offsetLeft, dy = (r.top + r.height / 2 - n.top) / z - nav.clientTop - a.offsetHeight / 2 - a.offsetTop;
+    clearTimeout(rest); hovering = null; steering = true;
+    nav.classList.remove('steer', 'hovering', 'dragging'); lightUp(null);
+    if (pill.getAnimations) { pill.getAnimations({ subtree: true }).forEach(function (m) { if (!/^(scale|background-color|opacity)$/.test(m.transitionProperty || '')) { m.cancel(); } }); }
+    put(a);
+    if (still.matches || !pill.animate) { steering = false; return; }
+    pill.animate(PILL_KEYS.map(function (f) { return { offset: f.at, transform: 'translate(' + (dx * (1 - f.k)).toFixed(2) + 'px,' + (dy * (1 - f.k)).toFixed(2) + 'px) scale(' + f.sx.toFixed(4) + ',' + f.sy.toFixed(4) + ')' }; }), { duration: PILL_SLIDE });
+    ink.animate(PILL_KEYS.map(function (f) { return { offset: f.at, transform: 'scale(' + (1 / f.sx).toFixed(4) + ',' + (1 / f.sy).toFixed(4) + ') translate(' + (-dx * (1 - f.k)).toFixed(2) + 'px,' + (-dy * (1 - f.k)).toFixed(2) + 'px)' }; }), { duration: PILL_SLIDE });
+    rest = setTimeout(function () { steering = false; put(linkOf(tab)); }, PILL_SLIDE);
+  }
+  // A mouse resting on another tab: the pill goes there, pale. Off it again: back under the open tab.
+  function visit(a) { clearTimeout(rest); steering = true; nav.classList.add('steer'); nav.classList.toggle('hovering', a !== linkOf(tab)); lightUp(a); put(a); }
+  function pillHome() {
+    nav.classList.remove('hovering'); lightUp(null); put(linkOf(tab)); clearTimeout(rest);
+    rest = setTimeout(function () { if (drag || hovering) { return; } steering = false; nav.classList.remove('steer'); }, 350);
+  }
+  function showTab() {
+    TABS.forEach(function (t) { $('t-' + t).hidden = t !== tab; });
+    links.forEach(function (l) { if (l.dataset.tab === tab) { l.setAttribute('aria-current', 'page'); } else { l.removeAttribute('aria-current'); } });
+  }
+  function goTab(t) {
+    if (t === (goingTo || tab)) { $('main').scrollTo({ top: 0, behavior: still.matches ? 'auto' : 'smooth' }); if (tab === 'activity') { $('tline').scrollTo({ top: 0, behavior: still.matches ? 'auto' : 'smooth' }); } return; }
+    var mine = ++trip, dir = TABS.indexOf(t) > TABS.indexOf(goingTo || tab) ? 1 : -1;
+    goingTo = t;
+    document.documentElement.style.setProperty('--txd', still.matches ? 0 : dir);
+    function swap() {
+      tops[tab] = Math.round($('main').scrollTop);
+      tab = t; if (mine === trip) { goingTo = ''; }
+      showTab();
+      // What changed while the tab was closed is simply there: nothing unfolds during the switch.
+      var was = calm; calm = false; touchedAt = 0; render(); calm = was;
+      $('main').scrollTop = tops[tab] || 0;
+      address(here()); keepPlace(); tick(); run();
+      if (tab === 'settings') { loadSettings(); }
+      setTimeout(slide, 300);   // if the browser never says the switch is on screen
+    }
+    var slid = false;
+    function slide() { if (!slid && mine === trip && tab === t) { slid = true; pillGo(); } }
+    if (!document.startViewTransition) { swap(); slide(); return; }
+    // The slide starts once the new tab is on screen: drawing it holds everything for a moment, which would show.
+    var vt = document.startViewTransition(swap);
+    vt.ready.then(function () { requestAnimationFrame(slide); }, slide);
+    vt.finished.then(null, function () {});
+  }
+  links.forEach(function (a) { a.draggable = false; });
+  nav.addEventListener('click', function (e) {
+    var a = e.target.closest('a.navlink');
+    if (swallow) { e.preventDefault(); return; }
+    if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) { return; }
+    e.preventDefault(); goTab(a.dataset.tab);
+  });
+  nav.addEventListener('pointerover', function (e) {
+    var a = e.target.closest('a.navlink');
+    if (e.pointerType !== 'mouse' || drag || goingTo || !a || a === hovering) { return; }
+    if (!hovering && a === linkOf(tab)) { return; }
+    hovering = a; visit(a);
+  });
+  nav.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse' && hovering) { hovering = null; if (!drag) { pillHome(); } } });
+  function onSide() { return links[1].offsetTop > links[0].offsetTop + 8; }   // a phone on its side stacks the tabs
+  function nearest(x, y) {
+    var side = onSide(), best = links[0], d0 = Infinity;
+    links.forEach(function (a) { var r = a.getBoundingClientRect(), d = side ? Math.abs(y - r.top - r.height / 2) : Math.abs(x - r.left - r.width / 2); if (d < d0) { d0 = d; best = a; } });
+    return best;
+  }
+  nav.addEventListener('pointerdown', function (e) { if (e.button === 0 && e.isPrimary && !goingTo) { drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, over: linkOf(tab) }; } });
+  nav.addEventListener('pointermove', function (e) {
+    if (!drag || e.pointerId !== drag.id) { return; }
+    var side = onSide();
+    if (!drag.moved) {
+      if (Math.abs(side ? e.clientY - drag.y : e.clientX - drag.x) < 8) { return; }   // a small wobble is still a tap
+      drag.moved = steering = true; clearTimeout(rest);
+      nav.classList.remove('hovering'); nav.classList.add('steer', 'dragging');
+      try { nav.setPointerCapture(e.pointerId); } catch (x) {}
+    }
+    var over = nearest(e.clientX, e.clientY), w = over.offsetWidth, h = over.offsetHeight, a = links[0], b = links[links.length - 1], z = navZoom(), n = nav.getBoundingClientRect();
+    if (side) { pillAt(over.offsetLeft, clamp((e.clientY - n.top) / z - nav.clientTop - h / 2, a.offsetTop, b.offsetTop + b.offsetHeight - h), w, h); }
+    else { pillAt(clamp((e.clientX - n.left) / z - nav.clientLeft - w / 2, a.offsetLeft, b.offsetLeft + b.offsetWidth - w), over.offsetTop, w, h); }
+    drag.over = over;
+  });
+  function dropped(e, commit) {
+    if (!drag || e.pointerId !== drag.id) { return; }
+    var d = drag; drag = null;
+    if (!d.moved) { return; }   // a plain tap: the click does the rest
+    nav.classList.remove('dragging'); hovering = null;
+    swallow = true; setTimeout(function () { swallow = false; }, 0);
+    if (commit && d.over !== linkOf(tab)) { goTab(d.over.dataset.tab); } else { pillHome(); }
+  }
+  nav.addEventListener('pointerup', function (e) { dropped(e, true); });
+  nav.addEventListener('pointercancel', function (e) { dropped(e, false); });
+  // A clear sideways flick only: 60px or more, mostly sideways, within 600 ms, and away from the edges, where the
+  // browser's own back swipe lives.
+  var swipe = null;
+  $('main').addEventListener('touchstart', function (e) {
+    var t = e.touches[0]; swipe = null;
+    if (e.touches.length !== 1 || t.clientX < 24 || t.clientX > window.innerWidth - 24 || e.target.closest('input')) { return; }
+    swipe = { x: t.clientX, y: t.clientY, at: Date.now() };
+  }, { passive: true });
+  $('main').addEventListener('touchcancel', function () { swipe = null; }, { passive: true });
+  $('main').addEventListener('touchend', function (e) {
+    var s = swipe; swipe = null;
+    if (!s || e.touches.length) { return; }
+    var t = e.changedTouches[0], dx = t.clientX - s.x, dy = t.clientY - s.y, sel = window.getSelection();
+    if (Math.abs(dx) < 60 || Math.abs(dx) < 2 * Math.abs(dy) || Date.now() - s.at > 600 || (sel && !sel.isCollapsed)) { return; }
+    var next = TABS[TABS.indexOf(goingTo || tab) + (dx < 0 ? 1 : -1)];
+    if (next) { goTab(next); }
+  }, { passive: true });
+  function placePill() { inkIn(); if (!steering) { put(linkOf(tab)); } }
+  if (window.ResizeObserver) { var navSize = new ResizeObserver(placePill); navSize.observe(nav); links.forEach(function (a) { navSize.observe(a); }); }
+
   // ---------- coming back after iOS threw the page away ----------
-  // iOS reloads a home-screen app it discarded in the background. The spot on the board is kept for this tab
+  // iOS reloads a home-screen app it discarded in the background. The spot on each tab is kept for this window
   // (sessionStorage: a fresh start from the icon begins at the top) and put back before the page shows. Kept the
   // moment the page moves, then at most every 100 ms, so leaving right after a scroll still keeps it.
   if ('scrollRestoration' in history) { try { history.scrollRestoration = 'manual'; } catch (e) {} }
   var placeAt = 0, placeTimer = 0;
-  function keepPlace() { clearTimeout(placeTimer); placeAt = Date.now(); try { sessionStorage.setItem('d3-place', String(Math.round(window.scrollY))); } catch (e) {} }
+  function keepPlace() { clearTimeout(placeTimer); placeAt = Date.now(); tops[tab] = Math.round($('main').scrollTop); try { sessionStorage.setItem('d3-place', JSON.stringify(tops)); } catch (e) {} }
   function keepPlaceSoon() { clearTimeout(placeTimer); var w = 100 - (Date.now() - placeAt); if (w <= 0) { keepPlace(); } else { placeTimer = setTimeout(keepPlace, w); } }
-  function putPlace() { var y = 0; try { y = +sessionStorage.getItem('d3-place') || 0; } catch (e) {} if (y > 0) { window.scrollTo(0, y); } }
+  function putPlace() { if (tops[tab] > 0) { $('main').scrollTop = tops[tab]; } }
 
   // ---------- start ----------
-  var q = new URLSearchParams(location.search).get('app'), wantSettings = location.pathname === '/settings';
-  if (location.pathname !== '/' && !wantSettings) { address('/' + location.search); }
+  var q = new URLSearchParams(location.search).get('app');
+  if (location.pathname !== PATHS[tab]) { address(PATHS[tab] + location.search); }
+  try { var kept = JSON.parse(sessionStorage.getItem('d3-place')); if (kept && typeof kept === 'object') { tops = kept; } } catch (e) {}
+  showTab(); placePill();
   if (ov) { lastOv = JSON.stringify(ov); learnIcons(ov.apps || []); }
   render(); renderWeek(); renderTimeline();
   if (ov) { putPlace(); opened(); }
   else { var placeLater = setInterval(function () { if (ov && hist) { clearInterval(placeLater); putPlace(); } }, 50); setTimeout(function () { clearInterval(placeLater); }, 3000); }
-  window.addEventListener('scroll', keepPlaceSoon, { passive: true });
+  $('main').addEventListener('scroll', keepPlaceSoon, { passive: true });
   window.addEventListener('pagehide', keepPlace);
   if (q) { openPage(q, true); }
-  if (wantSettings) { openSettings(); }
+  if (tab === 'settings') { loadSettings(); } else { afterOpening(function () { if (!settings) { loadSettings(); } }); }
   loadHist(); loadWeek();
   poll(true); live(); tick(); run();
   window.addEventListener('pageshow', function (e) { if (e.persisted) { unlive(); live(); } });

@@ -43,6 +43,7 @@ func (st *Site) Mux() *authz.Mux {
 	// One page with three tabs; each has its own address so a link opens the right one.
 	view("/", st.servePage)
 	view("/apps", st.servePage)
+	view("/activity", st.servePage)
 	view("/settings", st.servePage)
 
 	mux.Public("/version", func(w http.ResponseWriter, r *http.Request) {

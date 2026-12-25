@@ -20,7 +20,7 @@ import (
 // so what it needs is a decision someone wrote down, not a default.
 var wantRoutes = map[string]string{
 	// Pages and reads; any other method on them needs edit.
-	"/": "view", "/apps": "view", "/settings": "view", "/api/overview": "view", "/api/live": "view", "/api/pushes": "view",
+	"/": "view", "/apps": "view", "/activity": "view", "/settings": "view", "/api/overview": "view", "/api/live": "view", "/api/pushes": "view",
 	"/api/week": "view", "/api/app/{name}": "view", "/api/rollback-check/{name}": "view", "/api/app/{name}/commit/{sha}": "view",
 	// Changes, and the settings (they say whether the secrets are set).
 	"/api/app/{name}/{action}": "edit", "/api/apps": "edit", "/api/queue/{id}/cancel": "edit", "/api/settings": "edit",
@@ -153,7 +153,7 @@ func TestAnonymousPagesGoToTheSignIn(t *testing.T) {
 	me, _ := fakeMe(t)
 	defer authz.SetForTest(me)()
 	mux := newMux()
-	for _, p := range []string{"/", "/apps", "/settings", "/no-such-page"} {
+	for _, p := range []string{"/", "/apps", "/activity", "/settings", "/no-such-page"} {
 		w := request(mux, "GET", p, nil, "text/html")
 		if w.Code != http.StatusSeeOther || !strings.HasPrefix(w.Header().Get("Location"), "https://auth.example.test/?next=https%3A%2F%2Fdeploy.example.test") {
 			t.Errorf("%s: %d to %q", p, w.Code, w.Header().Get("Location"))
@@ -167,7 +167,7 @@ func TestOwnerSeesEverything(t *testing.T) {
 	defer authz.SetForTest(me)()
 	mux := newMux()
 	owner := cookie("owner")
-	for _, p := range []string{"/", "/apps", "/settings", "/api/overview", "/api/pushes", "/api/week"} {
+	for _, p := range []string{"/", "/apps", "/activity", "/settings", "/api/overview", "/api/pushes", "/api/week"} {
 		if w := request(mux, "GET", p, owner, "text/html"); w.Code != http.StatusOK {
 			t.Errorf("owner %s: %d", p, w.Code)
 		}

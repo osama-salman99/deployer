@@ -44,7 +44,7 @@ func (st *Site) withBadge(data []byte) []byte {
 
 func (st *Site) servePage(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
-	case "/", "/apps", "/settings":
+	case "/", "/apps", "/activity", "/settings":
 		st.serveHTML(w, r, "static/index.html", http.StatusOK)
 	default:
 		st.serveHTML(w, r, "static/404.html", http.StatusNotFound)
