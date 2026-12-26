@@ -207,16 +207,19 @@ main::-webkit-scrollbar { display:none; }
 
 /* ── the board: every app a dial ── */
 .board { display:flex; flex-wrap:wrap; justify-content:center; gap:var(--gap); --gap:8px; }
-.tile { width:calc((100% - (var(--cols, 4) - 1) * var(--gap)) / var(--cols, 4)); display:flex; flex-direction:column; align-items:center; padding:9px 1px 8px; border-radius:var(--r3);
+.tile { width:calc((100% - (var(--cols, 4) - 1) * var(--gap)) / var(--cols, 4)); display:flex; flex-direction:column; align-items:center; padding:7px 0 6px; border-radius:var(--r3); --nl:15px;
   background:var(--surface); box-shadow:var(--shadow); transition:transform var(--ms-press) var(--ease), background-color var(--ms-quick) var(--ease); min-width:0; }
 .tile:active { transform:scale(.96); }
-.tile .nm { font-size:var(--t2); line-height:17px; font-weight:600; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; letter-spacing:-.03em; }
+/* A name is never cut: one too long for its tile takes a second line. Every tile keeps room for two, a short name
+   standing on the version under it, so the names and versions of a row stay in line. */
+.tile .nm { display:grid; align-content:end; width:100%; min-height:calc(2 * var(--nl)); font-size:var(--t2); line-height:var(--nl); font-weight:600; text-align:center;
+  text-wrap:balance; hyphens:none; letter-spacing:-.03em; }
 .tile .vr { font-size:var(--t2); line-height:16px; color:var(--soft); }
 /* the tile of an app that needs a look carries its state too, so it is found before its mark is read */
 .tile.t-failed, .tile.t-down, .tile.t-retry { background:color-mix(in srgb, var(--t) 11%, var(--surface));
   box-shadow:inset 0 0 0 1.5px color-mix(in srgb, var(--t) var(--frame), var(--surface)), var(--shadow); }
 .tile.t-paused, .tile.t-off { background:color-mix(in srgb, var(--surface) 45%, var(--bg)); box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--mute) 60%, transparent); }
-.dial { position:relative; width:54px; height:54px; flex:none; margin-bottom:4px; }
+.dial { position:relative; width:54px; height:54px; flex:none; margin-bottom:2px; }
 .dial svg.ring { position:absolute; inset:0; width:100%; height:100%; transform:rotate(-90deg); overflow:visible; }
 .ring circle { fill:none; stroke-width:3.5; }
 .ring .tr { stroke:transparent; }
@@ -239,7 +242,7 @@ main::-webkit-scrollbar { display:none; }
 .t-paused .ic, .t-off .ic { filter:grayscale(1); }
 .t-paused .ic { opacity:.7; }
 .t-off .nm, .t-paused .nm { color:var(--soft); }
-.blank .nm, .blank .vr { width:52px; height:11px; border-radius:var(--r1); background:var(--well); margin:3px 0; }
+.blank .nm, .blank .vr { width:52px; height:11px; min-height:0; border-radius:var(--r1); background:var(--well); margin:calc(2 * var(--nl) - 13px) 0 2px; }
 .blank .vr { width:34px; margin:2px 0 3px; }
 .board .empty { width:100%; border-radius:var(--r3); background:var(--surface); box-shadow:var(--shadow); }
 
@@ -558,11 +561,11 @@ html.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px, var(--t
   #t-settings { max-width:720px; }
   .need:not(:empty) { display:grid; grid-template-columns:repeat(auto-fit, minmax(340px, 1fr)); gap:12px; }
   .board { --gap:14px; }
-  .board .tile { padding:18px 6px 16px; }
-  .board .tile:not(.blank) .nm { font-size:var(--t3); line-height:21px; letter-spacing:-.02em; }
-  .board .blank .nm { margin:5px 0; } .board .blank .vr { margin:3px 0 4px; }
+  .board .tile { padding:16px 4px 14px; --nl:19px; }
+  .board .tile .nm { font-size:var(--t3); letter-spacing:-.02em; }
+  .board .blank .vr { margin:3px 0 4px; }
   .board .tile .vr { line-height:18px; }
-  .board .dial { width:86px; height:86px; margin-bottom:8px; }
+  .board .dial { width:86px; height:86px; margin-bottom:0; }
   .board .ring circle { stroke-width:3; }
   .board .dial .ic { inset:7px; }
   .board .dial .ic img { width:42px; height:42px; }
@@ -610,8 +613,8 @@ html { --z: 1; }
   .wk { gap:4px 10px; }
   .tline { gap:18px; }
   .ent { gap:10px; min-height:50px; }
-  .tile { padding:6px 1px 6px; }
-  .board .dial { width:46px; height:46px; margin-bottom:2px; }
+  .tile { padding:4px 0; --nl:14px; }
+  .board .dial { width:46px; height:46px; margin-bottom:0; }
   .board .dial .ic { inset:4px; }
   .board .dial .ic img { width:24px; height:24px; }
   .board .dial .mk { width:20px; height:20px; top:-3px; right:-3px; }
