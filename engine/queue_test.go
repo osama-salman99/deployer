@@ -131,13 +131,15 @@ func TestTheWorkerRunsEveryJobOneAtATime(t *testing.T) {
 		apps = append(apps, appAt(t, n, ""))
 	}
 	queueConfig(t, apps...)
+	// Ended, not only installed: a job still writes its records after the install, into folders the test removes.
+	ended := 0
 	for _, s := range apps {
-		Enqueue(s, "v1-abc", "release", nil)
+		Enqueue(s, "v1-abc", "release", func(error) { mu2.Lock(); ended++; mu2.Unlock() })
 	}
-	waitFor(t, "every job to run", func() bool {
+	waitFor(t, "every job to end", func() bool {
 		mu2.Lock()
 		defer mu2.Unlock()
-		return len(ran) == len(apps) && len(Line()) == 0
+		return ended == len(apps) && len(ran) == len(apps) && len(Line()) == 0
 	})
 	if most != 1 {
 		t.Fatalf("%d deploys ran at once, want 1", most)
