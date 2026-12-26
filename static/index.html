@@ -796,12 +796,21 @@ html { --z: 1; }
   var iconOf = recall('icons') || {};
   function icon(name, cls) {
     var l = esc(label(name).charAt(0).toUpperCase());
-    return '<span class="' + (cls || 'ic') + '" data-l="' + l + '">' + (iconOf[name] ? '<img src="' + esc(iconOf[name]) + '"' + (ownOf[name] && ownOf[name] !== iconOf[name] ? ' data-own="' + esc(ownOf[name]) + '"' : '') + ' alt="" onerror="iconFailed(this)">' : l) + '</span>';
+    return '<span class="' + (cls || 'ic') + '" data-l="' + l + '">' + (iconOf[name] ? '<img src="' + esc(inLook(iconOf[name])) + '"' + (ownOf[name] && ownOf[name] !== iconOf[name] ? ' data-own="' + esc(ownOf[name]) + '"' : '') + ' alt="" onerror="iconFailed(this)">' : l) + '</span>';
   }
   // Health serves every app's logo for the launcher, marked so the phone draws the copy it has at once and checks it
   // afterwards; the apps' own logo addresses are marked never to keep, which cost 15 downloads per opening.
   // If Health has no copy (an app newer than its list), the tile falls back to the app's own logo, then its letter.
   var ICONS_AT = osmosisRoot.replace('https://', 'https://health.') + '/icons/', ownOf = {};
+  // Each logo is asked for in the page's own look, already decided. Left to pick for itself, it was sometimes read
+  // before the iPhone had told the opening app that it is dark, and kept its light-page colour on the dark page.
+  var darkPage = matchMedia('(prefers-color-scheme: dark)');
+  function inLook(u) { return u.indexOf(ICONS_AT) ? u : u.split('?')[0] + '?look=' + (darkPage.matches ? 'dark' : 'light'); }
+  function iconsFollowLook() {
+    document.querySelectorAll('img').forEach(function (img) { var u = inLook(img.src); if (img.src !== u) { img.src = u; } });
+  }
+  darkPage.addEventListener('change', iconsFollowLook);
+  window.addEventListener('pageshow', iconsFollowLook);
   window.iconFailed = function (img) {
     var own = img.getAttribute('data-own');
     if (own) { img.removeAttribute('data-own'); img.src = own; return; }
@@ -811,8 +820,6 @@ html { --z: 1; }
     var changed = false;
     apps.forEach(function (a) {
       var own = a.public_url ? a.public_url.replace(/\/+$/, '') + '/favicon.svg' : '', u = own ? ICONS_AT + encodeURIComponent(a.name) + '.svg' : '';
-      // Deploy's own tile uses the same address as the tab icon, so the phone fetches it once per release, not each opening.
-      if (own && a.version && own === location.origin + '/favicon.svg') { u = own = '/favicon.svg?v=' + encodeURIComponent(a.version); }
       ownOf[a.name] = own;
       if (u && iconOf[a.name] !== u) { iconOf[a.name] = u; changed = true; }
     });

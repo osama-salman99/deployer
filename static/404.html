@@ -31,7 +31,8 @@
   .dash circle { stroke:var(--grey); stroke-dasharray:3 5.25; }
   .red circle { stroke:var(--red); }
   .dial .ic { position:absolute; inset:10px; border-radius:50%; background:var(--well); display:grid; place-items:center; }
-  .dial .ic img { width:46px; height:46px; }
+  /* The logo as a shape filled with the page's own colour: as a picture it picked its colour by itself, at times the wrong one. */
+  .dial .ic i { width:46px; height:46px; background:var(--tint); -webkit-mask:url(/favicon.svg) center / contain no-repeat; mask:url(/favicon.svg) center / contain no-repeat; }
   h1 { font-size:28px; line-height:34px; font-weight:700; letter-spacing:.005em; color:var(--tint); }
   p { color:var(--soft); font-size:16px; line-height:1.4; }
   a.btn { margin-top:8px; min-height:44px; display:inline-flex; align-items:center; padding:0 22px; border-radius:12px;
@@ -50,7 +51,7 @@
 </head>
 <body>
 <main class="card">
-  <span class="dial dash"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30"/></svg><span class="ic"><img src="/favicon.svg" alt=""></span></span>
+  <span class="dial dash"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30"/></svg><span class="ic"><i aria-hidden="true"></i></span></span>
   <h1>Nothing here</h1>
   <p>This page does not exist.</p>
   <a class="btn" href="/">Back to Deploy</a>
