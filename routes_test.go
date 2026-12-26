@@ -369,3 +369,17 @@ func TestTheStylesheetIsKeptUnderTheReleaseAddress(t *testing.T) {
 		t.Errorf("another release's address: Cache-Control %q, want no-cache", cc)
 	}
 }
+
+// During a tab switch the browser gives a tap to the whole page (Chrome) or sends no click at all (iPhone), so a quick
+// second tap was lost. It is matched to a tab by position on pointerup, and the switch it overtakes must stop there.
+func TestLastTabTappedWins(t *testing.T) {
+	page, err := staticFS.ReadFile("static/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"document.addEventListener('pointerup'", "tabAt(e) !== p.a", "sliding.skipTransition()", "if (mine !== trip) { return; }"} {
+		if !strings.Contains(string(page), want) {
+			t.Errorf("index.html lacks %q: a tap during a tab switch can be lost", want)
+		}
+	}
+}

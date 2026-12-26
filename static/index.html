@@ -1910,7 +1910,7 @@ html { --z: 1; }
     for (var i = 0; i <= n; i++) { var p = ease(i / n); out.push({ at: i / n, k: spring(i / n), sx: stretch(p, 1.08), sy: stretch(p, .88) }); }
     return out;
   })();
-  var drag = null, hovering = null, steering = false, rest = 0, swallow = false, trip = 0, goingTo = '';
+  var drag = null, hovering = null, steering = false, rest = 0, swallow = false, trip = 0, goingTo = '', sliding = null;
   function linkOf(t) { return links[TABS.indexOf(t)]; }
   function navZoom() { return nav.offsetWidth ? nav.getBoundingClientRect().width / nav.offsetWidth : 1; }   // big screens show the page enlarged
   function inkIn() {
@@ -1952,14 +1952,21 @@ html { --z: 1; }
     TABS.forEach(function (t) { $('t-' + t).hidden = t !== tab; });
     links.forEach(function (l) { if (l.dataset.tab === tab) { l.setAttribute('aria-current', 'page'); } else { l.removeAttribute('aria-current'); } });
   }
+  // The last tab tapped always wins: a newer tap raises `trip`, and whatever an older one still has under way (its swap,
+  // its slide) stops there. `sliding` is the switch now on screen.
   function goTab(t) {
     if (t === (goingTo || tab)) { $('main').scrollTo({ top: 0, behavior: still.matches ? 'auto' : 'smooth' }); if (tab === 'activity') { $('tline').scrollTo({ top: 0, behavior: still.matches ? 'auto' : 'smooth' }); } return; }
+    var cut = !!sliding;
+    if (cut) { sliding.skipTransition(); sliding = null; }
+    // Back to the tab still open, before the other one came: stay, and bring the highlight home.
+    if (t === tab) { trip++; goingTo = ''; pillGo(); return; }
     var mine = ++trip, dir = TABS.indexOf(t) > TABS.indexOf(goingTo || tab) ? 1 : -1;
     goingTo = t;
     document.documentElement.style.setProperty('--txd', still.matches ? 0 : dir);
     function swap() {
+      if (mine !== trip) { return; }   // a switch cut short still runs this
       tops[tab] = Math.round($('main').scrollTop);
-      tab = t; if (mine === trip) { goingTo = ''; }
+      tab = t; goingTo = '';
       showTab();
       // What changed while the tab was closed is simply there: nothing unfolds during the switch.
       var was = calm; calm = false; touchedAt = 0; render(); calm = was;
@@ -1970,13 +1977,40 @@ html { --z: 1; }
     }
     var slid = false;
     function slide() { if (!slid && mine === trip && tab === t) { slid = true; pillGo(); } }
-    if (!document.startViewTransition) { swap(); slide(); return; }
+    // A tap during a switch shows its tab at once, with no second switch on top.
+    if (cut || !document.startViewTransition) { swap(); slide(); return; }
     // The slide starts once the new tab is on screen: drawing it holds everything for a moment, which would show.
-    var vt = document.startViewTransition(swap);
+    var vt = sliding = document.startViewTransition(swap);
     vt.ready.then(function () { requestAnimationFrame(slide); }, slide);
-    vt.finished.then(null, function () {});
+    function over() { if (sliding === vt) { sliding = null; } }
+    vt.finished.then(over, over);
   }
   links.forEach(function (a) { a.draggable = false; });
+  // While a switch is on screen Chrome gives a tap on the bar to whatever lies under it and the iPhone sends no click at
+  // all, so a tap is matched to a tab by where the finger is: down and up on the same one opens it. The click that may
+  // follow does nothing more, here or on what lies under the bar; one without a finger (the keyboard, a screen reader)
+  // still opens its tab.
+  var press = null, handled = false;
+  function tabAt(e) {
+    if (pageApp || !(sliding || nav.contains(e.target))) { return null; }
+    return links.filter(function (a) { var r = a.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; })[0] || null;
+  }
+  document.addEventListener('pointerdown', function (e) {
+    if (!e.isPrimary) { return; }
+    handled = false;
+    var a = e.button === 0 && tabAt(e); press = a ? { id: e.pointerId, a: a } : null;
+  }, true);
+  document.addEventListener('pointerup', function (e) {
+    var p = press;
+    if (!p || e.pointerId !== p.id) { return; }
+    press = null;
+    if ((drag && drag.moved) || tabAt(e) !== p.a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) { return; }
+    handled = true; goTab(p.a.dataset.tab);
+  }, true);
+  document.addEventListener('pointercancel', function (e) { if (press && e.pointerId === press.id) { press = null; } }, true);
+  document.addEventListener('click', function (e) {
+    if (handled && e.detail) { handled = false; e.preventDefault(); e.stopPropagation(); }
+  }, true);
   nav.addEventListener('click', function (e) {
     var a = e.target.closest('a.navlink');
     if (swallow) { e.preventDefault(); return; }
@@ -2014,7 +2048,7 @@ html { --z: 1; }
   function dropped(e, commit) {
     if (!drag || e.pointerId !== drag.id) { return; }
     var d = drag; drag = null;
-    if (!d.moved) { return; }   // a plain tap: the click does the rest
+    if (!d.moved) { return; }   // a plain tap: already dealt with above
     nav.classList.remove('dragging'); hovering = null;
     swallow = true; setTimeout(function () { swallow = false; }, 0);
     if (commit && d.over !== linkOf(tab)) { goTab(d.over.dataset.tab); } else { pillHome(); }
