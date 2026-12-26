@@ -5,39 +5,39 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <!-- The page's own background, before anything else arrives, so iOS never shows a blank frame in the wrong colour while it opens. -->
-<style>html{background:#150D15}@media (prefers-color-scheme: light){html{background:#F8F2F8}}</style>
-<meta name="theme-color" content="#F8F2F8" media="(prefers-color-scheme: light)">
+<style>html{background:#150D15}@media (prefers-color-scheme: light){html{background:#EBE0EB}}</style>
+<meta name="theme-color" content="#EBE0EB" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#150D15" media="(prefers-color-scheme: dark)">
 <title>No access – Deploy</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png">
 <link rel="stylesheet" href="/brand.css">
 <style>
-  :root { --bg:#F8F2F8; --surface:#fff; --surface-2:#F1E8F1; --ink:#1F151F; --soft:#685468; --grey:#7C687C; --red:#B42318;
+  :root { --bg:#EBE0EB; --surface:#fff; --well:#F0E5F0; --ink:#1F151F; --soft:#604D60; --grey:#6F5C6F; --red:#A81F14;
     --primary:var(--brand-ink); --on-primary:#fff; --tint:var(--brand-ink);
-    --shadow:0 1px 2px rgba(40,10,40,.06), 0 6px 20px -10px rgba(40,10,40,.18);
+    --shadow:0 0 0 1px #E0D2E0, 0 1px 2px rgba(60,16,60,.08), 0 8px 20px -10px rgba(60,16,60,.22);
     --sans:-apple-system,system-ui,"Segoe UI",Roboto,sans-serif; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#150D15; --surface:#231923; --surface-2:#302430; --ink:#F4ECF4; --soft:#BCAABC; --grey:#A592A5; --red:#FF8074;
+  @media (prefers-color-scheme: dark) { :root { --bg:#150D15; --surface:#2E232E; --well:#1C131C; --ink:#F4ECF4; --soft:#C2B1C2; --grey:#AE9BAE; --red:#FF8A7F;
     --primary:var(--brand); --on-primary:#2A0A2A; --tint:color-mix(in srgb, var(--brand) 72%, #fff);
-    --shadow:0 1px 2px rgba(0,0,0,.3), 0 10px 26px -14px rgba(0,0,0,.6); } }
+    --shadow:0 0 0 1px #4A3B4A, 0 1px 2px rgba(0,0,0,.3), 0 10px 22px -12px rgba(0,0,0,.6); } }
   *,*::before,*::after { box-sizing:border-box; margin:0; padding:0; }
-  body { background:var(--bg); color:var(--ink); font-family:var(--sans); font-size:17px; letter-spacing:-.022em; min-height:calc(100vh / var(--z, 1));
+  body { background:var(--bg); color:var(--ink); font-family:var(--sans); font-size:16px; letter-spacing:-.022em; min-height:calc(100vh / var(--z, 1));
     display:flex; align-items:center; justify-content:center; padding:24px 16px; -webkit-font-smoothing:antialiased; }
   .card { width:min(100%, 360px); display:flex; flex-direction:column; align-items:center; gap:12px; text-align:center;
-    background:var(--surface); border-radius:28px; box-shadow:var(--shadow); padding:30px 22px 26px; }
+    background:var(--surface); border-radius:20px; box-shadow:var(--shadow); padding:30px 22px 26px; }
   .dial { position:relative; width:104px; height:104px; margin-bottom:6px; }
   .dial svg { position:absolute; inset:0; width:100%; height:100%; }
   .dial circle { fill:none; stroke-width:3.5; stroke-linecap:round; }
   .dash circle { stroke:var(--grey); stroke-dasharray:3 5.25; }
   .red circle { stroke:var(--red); }
-  .dial .ic { position:absolute; inset:10px; border-radius:50%; background:var(--surface-2); display:grid; place-items:center; }
+  .dial .ic { position:absolute; inset:10px; border-radius:50%; background:var(--well); display:grid; place-items:center; }
   .dial .ic img { width:46px; height:46px; }
   h1 { font-size:28px; line-height:34px; font-weight:700; letter-spacing:.005em; color:var(--tint); }
-  p { color:var(--soft); font-size:17px; line-height:1.4; }
-  a.btn { margin-top:8px; min-height:44px; display:inline-flex; align-items:center; padding:0 22px; border-radius:999px;
-    background:var(--primary); color:var(--on-primary); font-weight:600; font-size:17px; text-decoration:none; transition:transform .12s, filter .12s; }
+  p { color:var(--soft); font-size:16px; line-height:1.4; }
+  a.btn { margin-top:8px; min-height:44px; display:inline-flex; align-items:center; padding:0 22px; border-radius:12px;
+    background:var(--primary); color:var(--on-primary); font-weight:600; font-size:16px; text-decoration:none; transition:transform .11s cubic-bezier(.2,.8,.2,1), filter .11s cubic-bezier(.2,.8,.2,1); }
   @media (hover: hover) and (pointer: fine) { a.btn:hover { filter:brightness(1.08); } }
-  a.btn:active { transform:scale(.97); filter:brightness(.92); transition-duration:60ms; }
+  a.btn:active { transform:scale(.97); filter:brightness(.92); }
   /* Big monitors and TVs: the page grows as a whole to fill the screen . Under zoom,
      vw and vh still measure the real screen, so any size taken straight from them is divided by --z. */
   html { --z: 1; }
