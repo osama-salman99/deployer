@@ -13,9 +13,12 @@ import (
 // memory: two JVMs starting together get one of them killed. Nothing is ever dropped for
 // being busy; a job waits its turn, and the page shows the line.
 //
-// Two rules on top of first-come-first-served:
+// Three rules on top of first-come-first-served:
 //   - One job per app. A newer release for an app already waiting replaces the older one in
 //     its place in line; a button press (install, rollback) replaces whatever was waiting.
+//   - An app only moves forward by itself. Builds can finish out of order and GitHub can
+//     repeat an old notice, so a release no newer than the installed one is dropped when its
+//     turn comes. Only a button press goes back.
 //   - Deploy's own release goes last: installing it restarts this process, which would drop
 //     everything still waiting. So it runs only when nothing else waits.
 
@@ -98,6 +101,8 @@ func Enqueue(s Service, tag, trigger string, then func(error)) int64 {
 }
 
 var errReplaced = errors.New("replaced by a newer request")
+
+var errSuperseded = errors.New("this release or a newer one is already installed")
 
 // Cancel takes a waiting job off the queue. A job that has started runs to its end.
 func Cancel(id int64) error {
@@ -253,6 +258,11 @@ func runJob(j *Job) error {
 	if !active() {
 		observe("%s %s would deploy (the switch flipped while waiting)", s.Name, j.Tag)
 		return nil
+	}
+	// Looked at now, not when it joined the line: a newer release may have gone in since.
+	if now := deployedTag(s); !j.byHand() && tagNum(j.Tag) > 0 && tagNum(j.Tag) <= tagNum(now) {
+		log.Printf("deployer: %s %s is dropped, %s is already installed", s.Name, j.Tag, now)
+		return errSuperseded
 	}
 	err := deployJob(s, j)
 	if err == nil && isSelf(s) {
