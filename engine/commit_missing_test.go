@@ -24,7 +24,7 @@ func TestAnUnknownCommitIsNotFound(t *testing.T) {
 	mu.Unlock()
 	t.Cleanup(func() { mu.Lock(); cfg = prevCfg; mu.Unlock() })
 
-	_, err := CommitNote("notes", "abc1234")
+	_, err := CommitNote("notes", "abc1234", "")
 	if !errors.Is(err, ErrUnknown) {
 		t.Fatalf("unknown commit: err %v, want ErrUnknown", err)
 	}

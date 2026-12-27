@@ -386,7 +386,7 @@ html.ios-app .pw { padding-top:calc(18px + max(env(safe-area-inset-top), var(--s
 .ph h2 { font-size:var(--t5); line-height:34px; font-weight:700; letter-spacing:.005em; }
 .ph .big { font-size:var(--t4); line-height:24px; font-weight:600; color:var(--soft); margin-top:-6px; }
 .ph .row { display:flex; flex-wrap:wrap; justify-content:center; gap:8px 14px; align-items:center; }
-.trio { display:flex; justify-content:center; gap:22px; }
+.trio { display:flex; justify-content:center; gap:clamp(8px, 3.4vw, 22px); }
 .rb { display:flex; flex-direction:column; align-items:center; gap:6px; width:74px; font-size:var(--t2); font-weight:600; letter-spacing:0; color:var(--ink); }
 .rb .o { width:56px; height:56px; border-radius:50%; display:grid; place-items:center; background:var(--raised); box-shadow:var(--shadow-raised); color:var(--ink); transition:transform var(--ms-press) var(--ease); }
 .rb .o svg.i { width:24px; height:24px; }
@@ -787,6 +787,9 @@ html { --z: 1; }
     sliders: svg('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/>'),
     power: svg('<path d="M12 3v8M7 6.3a7.5 7.5 0 1 0 10 0"/>'),
     layers: svg('<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>'),
+    tag: svg('<path d="M12.6 3.5H20.5v7.9l-9 9a1.6 1.6 0 0 1-2.3 0l-5.6-5.6a1.6 1.6 0 0 1 0-2.3z"/><path d="M16.3 7.7v.01"/>'),
+    commit: svg('<circle cx="12" cy="12" r="4"/><path d="M2.5 12H8M16 12h5.5"/>'),
+    github: '<svg class="i" style="fill:currentColor;stroke:none" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.84 1.24 1.84 1.24 1.07 1.83 2.8 1.3 3.49 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3"/></svg>',
     log: svg('<path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/>'),
     chev: '<svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="M1.5 1.5L6.5 7l-5 5.5"/></svg>',
     chevT: '<svg class="chev turn" viewBox="0 0 8 14" aria-hidden="true"><path d="M1.5 1.5L6.5 7l-5 5.5"/></svg>'
@@ -1337,6 +1340,7 @@ html { --z: 1; }
     var q = queuedFor(l.app, p && p.tag), acts = '';
     if (q) { acts += actBtn('cancel:' + q.id, 'cancel', String(q.id), I.x + 'Cancel', 'Cancelling…'); }
     if (p && p.url) { acts += '<a class="btn small" href="' + esc(p.url) + '" target="_blank" rel="noopener">' + I.log + 'Build log</a>'; }
+    if (p && p.sha && a && a.repo) { acts += ghBtn(a, '/commit/' + encodeURIComponent(p.sha), I.commit, 'Commit'); }
     acts += '<button type="button" class="btn small" data-app="' + esc(l.app) + '">' + esc(label(l.app)) + I.chev + '</button>';
     out.push('<div class="acts">' + acts + '</div>');
     if (q && errs['cancel:' + q.id]) { out.push('<div class="err">' + esc(errs['cancel:' + q.id]) + '</div>'); }
@@ -1463,11 +1467,21 @@ html { --z: 1; }
     var sha = shaOf(tag), nk = name + '@' + sha;
     if (!sha || (notes[nk] && !notes[nk].err)) { return; }
     notes[nk] = { busy: true };
-    api('/api/app/' + encodeURIComponent(name) + '/commit/' + encodeURIComponent(sha)).then(function (r) {
-      notes[nk] = r.ok && r.data ? r.data : { err: "Couldn't load the description" }; renderPage();
+    api('/api/app/' + encodeURIComponent(name) + '/commit/' + encodeURIComponent(sha) + '?tag=' + encodeURIComponent(tag)).then(function (r) {
+      notes[nk] = r.ok && r.data ? r.data : { err: "Couldn't load the description", gone: r.status === 404 }; renderPage();
     });
   }
   function shaOf(tag) { var i = String(tag || '').indexOf('-'); return i < 0 ? '' : tag.slice(i + 1); }
+  // Pages of an app's repo on GitHub: '' is the repo itself.
+  function ghURL(a, path) { return a && a.repo ? 'https://github.com/' + a.repo + path : ''; }
+  function ghBtn(a, path, ic, word) { return '<a class="btn small" href="' + esc(ghURL(a, path)) + '" target="_blank" rel="noopener">' + ic + word + '</a>'; }
+  // A release's two pages. Older ones moved when the histories were rewritten: its note says where they are now, or
+  // that GitHub no longer has them.
+  function relLinks(a, tag, nt) {
+    var known = nt && !nt.busy && !nt.err, t = known ? nt.tag : tag, sha = known ? nt.sha : shaOf(tag);
+    if (!a.repo || !sha || (nt && nt.gone)) { return ''; }
+    return '<div class="acts">' + (t ? ghBtn(a, '/releases/tag/' + encodeURIComponent(t), I.tag, 'Release') : '') + ghBtn(a, '/commit/' + encodeURIComponent(sha), I.commit, 'Commit') + '</div>';
+  }
   var STATECHIP = { live: ['Live', 'green'], install: ['Installing', 'blue'], build: ['Building', 'blue'], queue: ['Waiting', 'grey'], retry: ['Retrying', 'amber'],
     failed: ['Failed', 'red'], down: ['Not answering', 'red'], paused: ['Paused', 'grey'], off: ['Off', 'grey'] };
   var TR = { release: 'New release', poll: 'Caught up', retry: 'Retry', install: 'By hand', direct: 'By hand', rollback: 'Rollback', resume: 'Resumed' };
@@ -1479,7 +1493,7 @@ html { --z: 1; }
     out.push('<div class="ph">' + dialHTML(a, st) + '<h2 id="page-title">' + esc(label(a.name)) + '</h2><span class="big mono">' + esc(a.version || 'None') + '</span>'
       + '<span class="row"><span class="chip ' + sc[1] + ' dot">' + esc(sc[0]) + '</span>' + (a.deployed_at ? '<span class="fig">' + I.clock + esc(ago(a.deployed_at)) + '</span>' : '') + '</span></div>');
 
-    // Three round buttons: update or reinstall, pause or resume, open.
+    // Round buttons: update or reinstall, pause or resume, open, its repo.
     var trio = [], need = a.behind || a.state === 'failed' || a.state === 'retrying';
     var moving1 = a.state === 'deploying' || a.state === 'queued';
     trio.push(roundBtn(k + ':install', 'install', a.name, need ? I.up : I.retry, need ? 'Update' : 'Reinstall', need ? 'Updating' : 'Starting', need, moving1 || !a.enabled));
@@ -1490,6 +1504,7 @@ html { --z: 1; }
       else { trio.push(roundBtn(k + ':pause', 'pause', a.name, I.pause, 'Pause', 'Pausing', false, !a.enabled)); }
     }
     if (a.public_url) { trio.push('<a class="rb" href="' + esc(a.public_url) + '" target="_blank" rel="noopener"><span class="o">' + I.ext + '</span>Open</a>'); }
+    if (a.repo) { trio.push('<a class="rb" href="' + esc(ghURL(a, '')) + '" target="_blank" rel="noopener"><span class="o">' + I.github + '</span>Repo</a>'); }
     out.push('<div class="trio">' + trio.join('') + '</div>');
     var aErr = errs[k + ':install'] || errs[k + ':resume'] || errs[k + ':pause'];
     if (aErr) { out.push('<div class="err" style="justify-content:center">' + I.warn + '<span>' + esc(aErr) + '</span></div>'); }
@@ -1503,9 +1518,9 @@ html { --z: 1; }
         + (f.why ? '<div class="err">' + I.warn + '<span>' + esc(f.why) + '</span></div>' : '') + (cur && cur.tag === f.tag ? stripHTML(cur) : '') + '</div>');
     } else if (buildFailed(a.name)) {
       var bf = buildFailed(a.name);
-      out.push('<div class="box fail t-failed"><div class="hd"><b class="bt">' + esc(bf.title || 'The newest change') + '</b>'
-        + (bf.url ? '<a class="btn small" href="' + esc(bf.url) + '" target="_blank" rel="noopener">' + I.log + 'Log</a>' : '') + '</div>'
-        + (bf.step ? '<div class="err">' + I.warn + '<span>' + esc('Stopped at ' + bf.step) + '</span></div>' : '') + '</div>');
+      out.push('<div class="box fail t-failed"><div class="hd"><b class="bt">' + esc(bf.title || 'The newest change') + '</b></div>'
+        + (bf.step ? '<div class="err">' + I.warn + '<span>' + esc('Stopped at ' + bf.step) + '</span></div>' : '')
+        + '<div class="acts">' + (bf.url ? '<a class="btn small" href="' + esc(bf.url) + '" target="_blank" rel="noopener">' + I.log + 'Log</a>' : '') + (a.repo && bf.sha ? ghBtn(a, '/commit/' + encodeURIComponent(bf.sha), I.commit, 'Commit') : '') + '</div></div>');
     } else if (a.state === 'paused' && a.held) {
       out.push('<div class="box fail t-paused"><div class="hd"><span class="chip grey">' + I.pause + esc('Held at ' + (a.held_version || ver(a.held))) + '</span>'
         + (a.waiting ? '<span class="fig">' + I.up + esc(a.waiting + ' waits') + '</span>' : '') + '</div></div>');
@@ -1539,7 +1554,7 @@ html { --z: 1; }
           var note = !nt || nt.busy ? '<p class="wait">Loading the description…</p>' : nt.err ? '<p class="wait">' + esc(nt.err) + '</p>'
             : nt.body ? nt.body.split('\n\n').map(function (pp) { return '<p>' + esc(pp) + '</p>'; }).join('') : '<p class="wait">No description</p>';
           var took = m.total_sec ? '<span class="fig">' + I.clock + esc(dur(m.total_sec)) + ' to go live</span>' : '';
-          q += '<div class="note">' + note + '</div>' + (took ? '<div class="facts">' + took + '</div>' : '');
+          q += '<div class="note">' + note + '</div>' + (took ? '<div class="facts">' + took + '</div>' : '') + relLinks(a, m.tag, nt);
           if (can) {
             var rk = 'rb:' + a.name + ':' + m.tag;
             if (!c || c.busy) { q += '<div class="acts"><span class="btn small busy">Checking ' + esc(v) + '…</span></div>'; }

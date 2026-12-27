@@ -92,7 +92,7 @@ func handleCommit(w http.ResponseWriter, r *http.Request) {
 	if !onlyGet(w, r) {
 		return
 	}
-	n, err := engine.CommitNote(r.PathValue("name"), r.PathValue("sha"))
+	n, err := engine.CommitNote(r.PathValue("name"), r.PathValue("sha"), r.URL.Query().Get("tag"))
 	if err != nil {
 		fail(w, err)
 		return
