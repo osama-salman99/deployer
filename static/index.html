@@ -84,6 +84,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
   --scrim:rgba(20,8,20,.36);
   --shadow:0 1px 2px rgba(60,16,60,.05), 0 8px 24px rgba(60,16,60,.07);
   --shadow-raised:0 1px 3px rgba(60,16,60,.08), 0 12px 32px -6px rgba(60,16,60,.22);
+  --shadow-bar:inset 0 1px 0 rgba(255,255,255,.6), 0 1px 2px rgba(60,16,60,.14), 0 6px 14px rgba(60,16,60,.13), 0 16px 36px rgba(60,16,60,.13);
   --sans:-apple-system,system-ui,"Segoe UI",Roboto,sans-serif;
   --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
   --t1:11px; --t2:13px; --t3:16px; --t4:20px; --t5:28px;
@@ -102,6 +103,7 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     --scrim:rgba(0,0,0,.6);
     --shadow:none;
     --shadow-raised:inset 0 1px 0 rgba(255,255,255,.12), 0 12px 32px -8px rgba(0,0,0,.65);
+    --shadow-bar:inset 0 1px 0 rgba(255,255,255,.14), 0 1px 2px rgba(0,0,0,.4), 0 6px 14px rgba(0,0,0,.34), 0 16px 36px rgba(0,0,0,.3);
   }
 }
 *, *::before, *::after { box-sizing:border-box; margin:0; padding:0; }
@@ -159,9 +161,9 @@ main::-webkit-scrollbar { display:none; }
 .navink { transition:opacity var(--ms-quick) var(--ease); }
 .navink > div { transition:scale var(--ms-quick) var(--ease); }
 .navink .navlink { color:var(--on-primary); }
-.nav.steer .navpill { transition:left var(--spring), top var(--spring), width var(--ms-quick) var(--ease), scale var(--ms-quick) var(--ease), background-color var(--ms-quick) var(--ease); }
+.nav.steer .navpill { transition:border-radius var(--ms-quick) var(--ease), left var(--spring), top var(--spring), width var(--ms-quick) var(--ease), scale var(--ms-quick) var(--ease), background-color var(--ms-quick) var(--ease); }
 .nav.steer .navink { transition:left var(--spring), top var(--spring), transform-origin var(--spring), opacity var(--ms-quick) var(--ease); }
-.nav.dragging .navpill { transition:width var(--ms-quick) var(--ease), scale var(--ms-quick) var(--ease); scale:1.07; }
+.nav.dragging .navpill { transition:border-radius var(--ms-quick) var(--ease), width var(--ms-quick) var(--ease), scale var(--ms-quick) var(--ease); scale:1.07; }
 .nav.dragging .navink { transition:none; }
 .nav.dragging .navink > div { scale:.9346; }
 .nav.hovering .navpill { background:color-mix(in srgb, var(--primary) 16%, transparent); }
@@ -169,13 +171,27 @@ main::-webkit-scrollbar { display:none; }
 .nav.hovering .navlink.over { color:var(--ink); }
 .nav.hovering a.navlink[aria-current] { color:var(--tint); }
 @media (max-width:719.98px) and (orientation:portrait), (max-width:719.98px) and (min-height:480.02px), (max-width:559.98px) {
-  :root { --tabbar-gap:max(calc(env(safe-area-inset-bottom) - 10px), 24px); --tabbar-room:calc(var(--tabbar-gap) + 72px); }
-  /* The version keeps the corner on the left. */
-  .nav { position:absolute; left:68px; right:16px; bottom:var(--tabbar-gap); max-width:420px; margin:0 auto; }
-  .navlink { flex:1 1 0; flex-direction:column; gap:3px; height:52px; padding:0 4px; font-size:var(--t1); line-height:13px; }
+  :root { --tabbar-gap:max(12px, calc(env(safe-area-inset-bottom) - 13px)); --tabbar-in:40px; --tabbar-round:999px; --tabbar-room:calc(var(--tabbar-gap) + 70px); }
+  /* The bar stands where every app's does (Cart's is the model): in a browser just past the version tag, as far in on
+     the right. */
+  .nav { position:absolute; left:var(--tabbar-in); right:var(--tabbar-in); bottom:var(--tabbar-gap); max-width:420px; margin:0 auto; padding:6px;
+    border-radius:var(--tabbar-round); box-shadow:var(--shadow-bar); }
+  .navlink { flex:1 1 0; flex-direction:column; gap:2px; height:46px; padding:0 4px; font-size:var(--t1); line-height:12px; }
   .navlink svg { width:22px; height:22px; }
   main { --fade:linear-gradient(transparent, #000 16px, #000 calc(100% - var(--tabbar-room) - 10px), transparent calc(100% - var(--tabbar-room) + 26px));
     -webkit-mask-image:var(--fade); mask-image:var(--fade); }
+}
+/* On an iPhone's home screen the tag is a band round the screen's corner, turning about a point 62px in from both edges.
+   The bar is 26px in and 26px up with lower corners of 36px, so they turn about that same point and the gap to the tag
+   is even all along the curve. */
+@media (display-mode: standalone) and (orientation: portrait) and (max-width:719.98px) { :root { --tabbar-gap:26px; --tabbar-in:26px; --tabbar-round:22px 22px 36px 36px; } }
+@media (orientation: portrait) and (max-width:719.98px) { html.ios-app { --tabbar-gap:26px; --tabbar-in:26px; --tabbar-round:22px 22px 36px 36px; } }
+/* A tap on the bar is the bar's: the version tag's tap area, the whole corner, stops short of it (osmosis-badge.js). */
+@media (display-mode: standalone) and (orientation: portrait) and (max-width: 719.98px) { #osmosis-ver { --tag-area: var(--tag-ring); } }
+/* The pill keeps the bar's own curve: at an end of the bar its outer corners are the bar's, less the padding. */
+@media (display-mode: standalone) and (orientation: portrait) and (max-width:719.98px) {
+  .navpill[data-end="first"] { border-radius:16px 23px 23px 30px; }
+  .navpill[data-end="last"] { border-radius:23px 16px 30px 23px; }
 }
 
 /* Opening a tab: the old one leaves and the new one arrives a little way from the side it stands on. The title never
@@ -1947,6 +1963,7 @@ html { --z: 1; }
   }
   function pillAt(x, y, w, h) {
     pill.style.left = x + 'px'; pill.style.top = y + 'px'; pill.style.width = w + 'px'; pill.style.height = h + 'px';
+    pill.dataset.end = x < 14 ? 'first' : x + w > nav.clientWidth - 14 ? 'last' : '';   // there it takes the bar's own curve
     ink.style.left = -x + 'px'; ink.style.top = -y + 'px';
     ink.style.transformOrigin = ink.firstChild.style.transformOrigin = (x + w / 2) + 'px ' + (y + h / 2) + 'px';
   }
