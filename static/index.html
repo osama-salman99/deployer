@@ -232,9 +232,9 @@ main::-webkit-scrollbar { display:none; }
 .tile { width:calc((100% - (var(--cols, 4) - 1) * var(--gap)) / var(--cols, 4)); display:flex; flex-direction:column; align-items:center; padding:7px 0 6px; border-radius:var(--r3); --nl:15px;
   background:var(--surface); box-shadow:var(--shadow); transition:transform var(--ms-press) var(--ease), background-color var(--ms-quick) var(--ease); min-width:0; }
 .tile:active { transform:scale(.96); }
-/* A name is never cut: one too long for its tile takes a second line. Every tile keeps room for two, a short name
+/* A name is never cut and never touches the tile's sides: one too long for its tile takes a second line. Every tile keeps room for two, a short name
    standing on the version under it, so the names and versions of a row stay in line. */
-.tile .nm { display:grid; align-content:end; width:100%; min-height:calc(2 * var(--nl)); font-size:var(--t2); line-height:var(--nl); font-weight:600; text-align:center;
+.tile .nm { display:grid; align-content:end; justify-content:center; width:100%; min-height:calc(2 * var(--nl)); padding:0 8px; font-size:var(--t2); line-height:var(--nl); font-weight:600; text-align:center;
   text-wrap:balance; hyphens:none; letter-spacing:-.03em; }
 .tile .vr { font-size:var(--t2); line-height:16px; color:var(--soft); }
 /* the tile of an app that needs a look carries its state too, so it is found before its mark is read */
