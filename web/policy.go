@@ -16,7 +16,8 @@ import (
 // readPolicy is what a page here may load and run, told to the browser with every page (Content-Security-Policy).
 // Only the scripts written in Deploy's own pages, each named by its fingerprint, Deploy's own files and the shared
 // scripts on the bare domain run. Text that somehow got into a page (an app's name, a line of a build) is shown,
-// never run. Pictures may come from every site here: an app's logo is Health's copy, or else the app's own.
+// never run. Pictures may come from every site here: an app's logo is Health's copy, or else the app's own. And the
+// shared opening script tells one of the site's apps how long each opening took.
 func readPolicy(static fs.FS) string {
 	prints := map[string]bool{}
 	names, _ := fs.Glob(static, "static/*.html")
@@ -37,7 +38,7 @@ func readPolicy(static fs.FS) string {
 	root, every := site.URL("", ""), "https://*."+site.Domain()
 	return "default-src 'none'; script-src " + strings.Join(append([]string{"'self'", root}, all...), " ") +
 		"; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: " + root + " " + every +
-		"; connect-src 'self' " + root + "; manifest-src 'self'; worker-src 'self'; form-action 'self' " + root + " " + every +
+		"; connect-src 'self' " + root + " " + every + "; manifest-src 'self'; worker-src 'self'; form-action 'self' " + root + " " + every +
 		"; base-uri 'none'; frame-ancestors 'self' " + root
 }
 

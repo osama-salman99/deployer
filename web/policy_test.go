@@ -31,6 +31,9 @@ func TestEveryPageNamesTheScriptsThatMayRun(t *testing.T) {
 		if !strings.HasPrefix(policy, "default-src 'none'; script-src 'self' https://example.test 'sha256-") || strings.Contains(policy, "unsafe-eval") {
 			t.Errorf("%s (%d) has the policy %q", name, rec.Code, policy)
 		}
+		if !strings.Contains(policy, "; connect-src 'self' https://example.test https://*.example.test;") {
+			t.Errorf("%s can't send its opening time to one of the site's apps: %q", name, policy)
+		}
 		if name == "not modified" {
 			if rec.Code != http.StatusNotModified {
 				t.Errorf("not modified: answered %d", rec.Code)
