@@ -806,7 +806,7 @@ html { --z: 1; }
   var iconOf = recall('icons') || {};
   function icon(name, cls) {
     var l = esc(label(name).charAt(0).toUpperCase());
-    return '<span class="' + (cls || 'ic') + '" data-l="' + l + '">' + (iconOf[name] ? '<img src="' + esc(inLook(iconOf[name])) + '"' + (ownOf[name] && ownOf[name] !== iconOf[name] ? ' data-own="' + esc(ownOf[name]) + '"' : '') + ' alt="" onerror="iconFailed(this)">' : l) + '</span>';
+    return '<span class="' + (cls || 'ic') + '" data-l="' + l + '">' + (iconOf[name] ? '<img src="' + esc(inLook(iconOf[name])) + '"' + (ownOf[name] && ownOf[name] !== iconOf[name] ? ' data-own="' + esc(ownOf[name]) + '"' : '') + ' alt="">' : l) + '</span>';
   }
   // Health serves every app's logo for the launcher, marked so the phone draws the copy it has at once and checks it
   // afterwards; the apps' own logo addresses are marked never to keep, which cost 15 downloads per opening.
@@ -821,11 +821,13 @@ html { --z: 1; }
   }
   darkPage.addEventListener('change', iconsFollowLook);
   window.addEventListener('pageshow', iconsFollowLook);
-  window.iconFailed = function (img) {
+  // Heard here for every tile: the page's policy runs no script in an attribute.
+  document.addEventListener('error', function (e) { if (e.target.nodeName === 'IMG' && e.target.parentNode && e.target.parentNode.dataset.l) { iconFailed(e.target); } }, true);
+  function iconFailed(img) {
     var own = img.getAttribute('data-own');
     if (own) { img.removeAttribute('data-own'); img.src = own; return; }
     img.parentNode.textContent = img.parentNode.dataset.l;
-  };
+  }
   function learnIcons(apps) {
     var changed = false;
     apps.forEach(function (a) {

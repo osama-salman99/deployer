@@ -57,6 +57,7 @@ func (st *Site) serveHTML(w http.ResponseWriter, r *http.Request, path string, s
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
+	st.setPolicy(w) // with a "not modified" too: the browser replaces what it knew with this answer's headers
 	if status == http.StatusOK {
 		// The page is built into the binary, so it changes only with a release, which
 		// restarts this process: a reopen of the same release is a 304.
@@ -78,6 +79,7 @@ func (st *Site) serveNoAccess(w http.ResponseWriter, r *http.Request, signOutURL
 		return
 	}
 	data = bytes.Replace(data, []byte("{{SIGN_OUT}}"), []byte(html.EscapeString(signOutURL)), 1)
+	st.setPolicy(w)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusForbidden)
 	w.Write(st.withBadge(data))

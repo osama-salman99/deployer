@@ -21,11 +21,12 @@ type Site struct {
 	Static  fs.FS // holds static/
 	Version string
 	started time.Time
+	policy  string // what a page may load and run (policy.go)
 }
 
 // New is the site for these files and version.
 func New(static fs.FS, version string) *Site {
-	return &Site{Static: static, Version: version, started: time.Now()}
+	return &Site{Static: static, Version: version, started: time.Now(), policy: readPolicy(static)}
 }
 
 // Mux is every route of the site and who may use it. Each one needs a privilege or is
