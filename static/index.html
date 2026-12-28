@@ -233,8 +233,8 @@ main::-webkit-scrollbar { display:none; }
   background:var(--surface); box-shadow:var(--shadow); transition:transform var(--ms-press) var(--ease), background-color var(--ms-quick) var(--ease); min-width:0; }
 .tile:active { transform:scale(.96); }
 /* A name is never cut and never touches the tile's sides: one too long for its tile takes a second line. Every tile keeps room for two, a short name
-   standing on the version under it, so the names and versions of a row stay in line. */
-.tile .nm { display:grid; align-content:end; justify-content:center; width:100%; min-height:calc(2 * var(--nl)); padding:0 8px; font-size:var(--t2); line-height:var(--nl); font-weight:600; text-align:center;
+   in the middle of it, halfway between the icon and the version, so the names and versions of a row stay in line. */
+.tile .nm { display:grid; align-content:center; justify-content:center; width:100%; min-height:calc(2 * var(--nl)); padding:0 8px; font-size:var(--t2); line-height:var(--nl); font-weight:600; text-align:center;
   text-wrap:balance; hyphens:none; letter-spacing:-.03em; }
 .tile .vr { font-size:var(--t2); line-height:16px; color:var(--soft); }
 /* the tile of an app that needs a look carries its state too, so it is found before its mark is read */
@@ -262,7 +262,7 @@ main::-webkit-scrollbar { display:none; }
 .t-paused .ic, .t-off .ic { filter:grayscale(1); }
 .t-paused .ic { opacity:.7; }
 .t-off .nm, .t-paused .nm { color:var(--soft); }
-.blank .nm, .blank .vr { width:52px; height:11px; min-height:0; border-radius:999px; background:var(--well); margin:calc(2 * var(--nl) - 13px) 0 2px; }
+.blank .nm, .blank .vr { width:52px; height:11px; min-height:0; border-radius:999px; background:var(--well); margin:calc(var(--nl) - 5.5px) 0; }
 .blank .vr { width:34px; margin:2px 0 3px; }
 .board .empty { width:100%; }
 
@@ -589,9 +589,7 @@ html.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px, var(--t
   .board { --gap:14px; }
   .board .tile { padding:16px 4px 14px; --nl:19px; }
   .board .tile .nm { font-size:var(--t3); letter-spacing:-.02em; }
-  .board .blank .vr { margin:3px 0 4px; }
-  .board .tile .vr { line-height:18px; }
-  .board .dial { width:86px; height:86px; margin-bottom:0; }
+  .board .dial { width:86px; height:86px; }
   .board .ring circle { stroke-width:3; }
   .board .dial .ic { inset:7px; }
   .board .dial .ic img { width:42px; height:42px; }
@@ -640,10 +638,10 @@ html { --z: 1; }
   .tline { gap:18px; }
   .ent { gap:10px; min-height:50px; }
   .board { row-gap:6px; }
-  .tile { padding:4px 0; --nl:14px; }
+  .tile { padding:4px 0 3px; --nl:14px; }
   .tile .vr { line-height:14px; }
   .blank .vr { margin:1px 0 2px; }
-  .board .dial { width:44px; height:44px; margin-bottom:0; }
+  .board .dial { width:44px; height:44px; margin-bottom:1px; }
   .board .dial .ic { inset:4px; }
   .board .dial .ic img { width:24px; height:24px; }
   .board .dial .mk { width:20px; height:20px; top:-3px; right:-3px; }
