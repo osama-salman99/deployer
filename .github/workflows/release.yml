@@ -45,7 +45,16 @@ jobs:
       # them never reaches the deployer. (Only these packages: they touch nothing on the
       # server, which a self-hosted runner is.)
       - name: Test access rules
-        run: go vet ./... && go test -count=1 ./authz/ ./ntfy/ ./site/ ./engine/ ./web/ .
+        run: |
+          go vet ./...
+          # The engine's tests share settings, so they run one after another, and two groups of them mostly wait on
+          # a clock. Each group gets a process of its own beside the rest.
+          go test -count=1 -run '^TestSelfCheck' ./engine/ & a=$!
+          go test -count=1 -run '^TestVerify' ./engine/ & b=$!
+          go test -count=1 -skip '^Test(SelfCheck|Verify)' ./authz/ ./ntfy/ ./site/ ./engine/ ./web/ . & c=$!
+          failed=0
+          for group in $a $b $c; do wait $group || failed=1; done
+          exit $failed
 
       # The asset is named per-architecture because Deploy deploys itself: the
       # deployer picks the one matching its own runtime.GOARCH (see selfAssetPattern),
