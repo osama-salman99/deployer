@@ -5,11 +5,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
+	"os"
 	"strings"
+	"time"
 
 	"github.com/osama-salman99/deployer/engine"
 )
@@ -22,19 +25,26 @@ func handleWebhook(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	// 25 MiB, GitHub's largest delivery: the signature covers the whole body, so a smaller
-	// cap cuts it and no signature would ever match.
-	body, err := io.ReadAll(io.LimitReader(r.Body, 25<<20))
-	if err != nil {
-		http.Error(w, "cannot read body", http.StatusBadRequest)
-		return
-	}
+	// From here, as a refusal too waits for a small body that is still on its way.
+	conn := http.NewResponseController(w)
+	conn.SetReadDeadline(time.Now().Add(deliveryTime))
 	secret := engine.WebhookSecret()
 	if secret == "" {
 		http.Error(w, "webhook secret not configured", http.StatusServiceUnavailable)
 		return
 	}
-	if !validSignature(body, r.Header.Get("X-Hub-Signature-256"), secret) {
+	signature, ok := signatureOf(r)
+	if !ok {
+		http.Error(w, "bad signature", http.StatusUnauthorized)
+		return
+	}
+	body, status := readDelivery(w, r)
+	if status != 0 {
+		http.Error(w, http.StatusText(status), status)
+		return
+	}
+	conn.SetReadDeadline(time.Time{})
+	if !validSignature(body, signature, secret) {
 		log.Printf("deployer: webhook rejected (bad signature) from %s", r.RemoteAddr)
 		http.Error(w, "bad signature", http.StatusUnauthorized)
 		return
@@ -88,16 +98,60 @@ func handleWebhook(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprint(w, msg)
 }
 
-func validSignature(body []byte, header, secret string) bool {
-	const prefix = "sha256="
-	if !strings.HasPrefix(header, prefix) {
-		return false
+// Anyone can send a delivery, and whose it is shows only once all of it is here: the signature
+// covers the whole body. So until then it may take only this much memory and time, all senders
+// together. One turned away is not lost: the poller finds the release.
+const (
+	usualDelivery = 1 << 20  // what a release, push or build event stays well under
+	maxDelivery   = 25 << 20 // GitHub's largest
+)
+
+var (
+	deliveryTime = 20 * time.Second
+	usualRoom    = make(chan struct{}, 16)
+	largeRoom    = make(chan struct{}, 1) // also for one that does not say how long it is
+)
+
+// readDelivery reads the body, or answers the status to refuse the delivery with.
+func readDelivery(w http.ResponseWriter, r *http.Request) ([]byte, int) {
+	if r.ContentLength > maxDelivery {
+		return nil, http.StatusRequestEntityTooLarge
 	}
-	want, err := hex.DecodeString(strings.TrimPrefix(header, prefix))
-	if err != nil {
-		return false
+	room, limit := usualRoom, int64(usualDelivery)
+	if r.ContentLength < 0 || r.ContentLength > usualDelivery {
+		room, limit = largeRoom, maxDelivery
 	}
+	select {
+	case room <- struct{}{}:
+		defer func() { <-room }()
+	default:
+		return nil, http.StatusServiceUnavailable
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
+	var tooLarge *http.MaxBytesError
+	switch {
+	case errors.As(err, &tooLarge):
+		return nil, http.StatusRequestEntityTooLarge
+	case errors.Is(err, os.ErrDeadlineExceeded):
+		return nil, http.StatusRequestTimeout
+	case err != nil:
+		return nil, http.StatusBadRequest
+	}
+	return body, 0
+}
+
+// signatureOf is the signature a delivery carries; false when it has none of the right shape.
+func signatureOf(r *http.Request) ([]byte, bool) {
+	given, ok := strings.CutPrefix(r.Header.Get("X-Hub-Signature-256"), "sha256=")
+	if !ok || len(given) != hex.EncodedLen(sha256.Size) {
+		return nil, false
+	}
+	sum, err := hex.DecodeString(given)
+	return sum, err == nil
+}
+
+func validSignature(body, signature []byte, secret string) bool {
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write(body)
-	return hmac.Equal(mac.Sum(nil), want)
+	return hmac.Equal(mac.Sum(nil), signature)
 }
