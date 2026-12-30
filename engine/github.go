@@ -105,8 +105,9 @@ type ghAsset struct {
 }
 
 type ghRelease struct {
-	TagName string    `json:"tag_name"`
-	Assets  []ghAsset `json:"assets"`
+	TagName   string    `json:"tag_name"`
+	Published string    `json:"published_at"`
+	Assets    []ghAsset `json:"assets"`
 }
 
 // fetchRelease is one release, or the newest when tag is "". A var so tests can answer.
@@ -173,9 +174,10 @@ func download(a ghAsset, dir string) (string, error) {
 const latestTTL = 5 * time.Minute
 
 type latestRel struct {
-	Tag     string // newest published tag; "" if never known
-	Err     string // why the last look failed
-	Fetched time.Time
+	Tag       string // newest published tag; "" if never known
+	Published int64  // when it came out
+	Err       string // why the last look failed
+	Fetched   time.Time
 }
 
 var (
@@ -198,9 +200,9 @@ func refreshLatest(repo string) latestRel {
 	rel, err := fetchRelease(repo, "")
 	latestMu.Lock()
 	defer latestMu.Unlock()
-	cur := latestRel{Tag: rel.TagName, Fetched: time.Now()}
+	cur := latestRel{Tag: rel.TagName, Published: ghTime(rel.Published), Fetched: time.Now()}
 	if err != nil {
-		cur.Tag, cur.Err = latest[repo].Tag, err.Error()
+		cur.Tag, cur.Published, cur.Err = latest[repo].Tag, latest[repo].Published, err.Error()
 	}
 	latest[repo] = cur
 	return cur
@@ -211,10 +213,22 @@ func refreshLatest(repo string) latestRel {
 func noteRelease(repo, tag string) {
 	latestMu.Lock()
 	defer latestMu.Unlock()
-	if prev, ok := latest[repo]; ok && prev.Tag != "" && tagNum(prev.Tag) > tagNum(tag) {
+	prev := latest[repo]
+	if prev.Tag != "" && tagNum(prev.Tag) > tagNum(tag) {
 		return
 	}
-	latest[repo] = latestRel{Tag: tag, Fetched: time.Now()}
+	cur := latestRel{Tag: tag, Published: time.Now().Unix(), Fetched: time.Now()}
+	if prev.Tag == tag {
+		cur.Published = prev.Published // the install of a release already known
+	}
+	latest[repo] = cur
+}
+
+// knownLatest is the newest release as last heard, without asking GitHub.
+func knownLatest(repo string) (string, int64) {
+	latestMu.Lock()
+	defer latestMu.Unlock()
+	return latest[repo].Tag, latest[repo].Published
 }
 
 // ---------- the code between two releases (for rollbacks) ----------

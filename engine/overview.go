@@ -174,7 +174,8 @@ func TheOverview() Overview {
 					}
 				}
 			}
-		} else if p.Stage == "waiting" && cur != nil && cur.App == p.Name {
+		}
+		if p.Stage == "waiting" && cur != nil && cur.App == p.Name && (p.Tag == "" || cur.Tag == p.Tag) {
 			// The webhook came and its deploy just started, a moment before the mark says so.
 			v.Attempt = cur.Attempt
 		}

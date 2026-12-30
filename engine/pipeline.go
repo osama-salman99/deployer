@@ -351,6 +351,8 @@ type deployState struct {
 	failedTag  string  // newest tag that failed to deploy
 	failedPerm bool    // and will not be retried on its own
 	deploySec  float64 // how long the last successful deploy took
+	latest     string  // newest published release, installed or not
+	latestAt   int64   // when it was published
 }
 
 func stateOf(s Service) deployState {
@@ -364,6 +366,7 @@ func stateOf(s Service) deployState {
 	if rec, ok := readFailure(s); ok {
 		st.failedTag, st.failedPerm = rec.Tag, rec.permanent()
 	}
+	st.latest, st.latestAt = knownLatest(s.Repo)
 	return st
 }
 
@@ -385,8 +388,19 @@ func pipelineFor(name string, rb repoBuilds, ds deployState, now int64) (Pipelin
 	// Releases are tagged v<n>-<short sha>, which is how a build is matched to
 	// the release it made and the deploy that installed it.
 	ours := func(tag string) bool { return tag != "" && strings.HasSuffix(tag, "-"+sha) }
+	// The release is out, and often installing or live, some seconds before GitHub calls
+	// the build finished: from then on the release says where the push is, not the build.
+	// Only a release made since this build started counts, as a build of the same commit
+	// run again makes a new one.
+	since := func(at int64) bool { return p.Started > 0 && at >= p.Started }
 
 	switch {
+	case r.Status != "completed" && ours(ds.tag) && since(ds.liveAt):
+		p.Stage, p.Tag, p.LiveAt = "live", ds.tag, ds.liveAt
+	case r.Status != "completed" && ours(ds.deploying) && since(ds.since):
+		p.Stage, p.Tag, p.DeploySince = "deploying", ds.deploying, ds.since
+	case r.Status != "completed" && ours(ds.latest) && since(ds.latestAt):
+		p.Stage, p.Tag, p.BuiltAt = "waiting", ds.latest, ds.latestAt
 	case r.Status == "queued" || r.Status == "waiting" || r.Status == "pending":
 		p.Stage = "queued"
 	case r.Status != "completed":
@@ -422,6 +436,9 @@ func pipelineFor(name string, rb repoBuilds, ds deployState, now int64) (Pipelin
 			// Released, but the deployer has not started on it: the webhook is a
 			// moment away, or another service's deploy holds the fleet lock.
 			p.Stage = "waiting"
+			if ours(ds.latest) {
+				p.Tag = ds.latest
+			}
 			if now-p.BuiltAt > int64(showFailedFor.Seconds()) {
 				return p, false // a service that is off, or never picked it up
 			}
@@ -430,24 +447,29 @@ func pipelineFor(name string, rb repoBuilds, ds deployState, now int64) (Pipelin
 	if p.Tag != "" {
 		p.Version, _, _ = strings.Cut(p.Tag, "-")
 	} else if p.Stage != "build_failed" {
-		p.Version = nextVersion(ds)
+		p.Version = nextVersion(ds, rb.runs[1:])
 	}
 	return p, true
 }
 
-// nextVersion is the number the release step will give the build running now:
-// the highest release so far plus one. The deployer has seen every release it
-// installed, tried, or is installing, which is the newest of them in practice.
-func nextVersion(ds deployState) string {
+// nextVersion is the number the release step will give the build running now: the
+// highest release so far plus one, and one more for an older build still ahead of it
+// that has not made its release yet. The newest published release counts even when it
+// is not installed: it may be waiting in line, or an older one was put back by hand.
+func nextVersion(ds deployState, older []ghRun) string {
 	n := 0
-	for _, t := range []string{ds.tag, ds.deploying, ds.failedTag} {
-		var k int
-		if _, err := fmt.Sscanf(t, "v%d-", &k); err == nil && k > n {
+	for _, t := range []string{ds.tag, ds.deploying, ds.failedTag, ds.latest} {
+		if k := tagNum(t); k > n {
 			n = k
 		}
 	}
 	if n == 0 {
 		return ""
+	}
+	for _, r := range older {
+		if r.Status == "in_progress" && !(strings.HasSuffix(ds.latest, "-"+short(r.HeadSHA)) && ds.latestAt >= ghTime(r.StartedAt)) {
+			n++
+		}
 	}
 	return fmt.Sprintf("v%d", n+1)
 }

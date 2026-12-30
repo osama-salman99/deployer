@@ -23,6 +23,12 @@ func TestPipelineFollowsAPushToLive(t *testing.T) {
 			},
 		}
 	}
+	// ahead is a push waiting for the build of the one before it.
+	ahead := func(status string) repoBuilds {
+		rb := run("queued", "")
+		rb.runs[1].Status, rb.runs[1].Conclusion = status, ""
+		return rb
+	}
 	cases := []struct {
 		name  string
 		rb    repoBuilds
@@ -34,6 +40,10 @@ func TestPipelineFollowsAPushToLive(t *testing.T) {
 		{"built, deploy not started", run("completed", "success"), deployState{tag: "v1-old0000"}, "waiting", true},
 		{"deploying", run("completed", "success"), deployState{tag: "v1-old0000", deploying: "v2-abc1234", since: now - 10}, "deploying", true},
 		{"live just now", run("completed", "success"), deployState{tag: "v2-abc1234", liveAt: now - 30}, "live", true},
+		{"released, build still finishing", run("in_progress", ""), deployState{tag: "v1-old0000", latest: "v2-abc1234", latestAt: now - 5}, "waiting", true},
+		{"deploying, build still finishing", run("in_progress", ""), deployState{tag: "v1-old0000", deploying: "v2-abc1234", since: now - 10}, "deploying", true},
+		{"live, build still finishing", run("in_progress", ""), deployState{tag: "v2-abc1234", liveAt: now - 3}, "live", true},
+		{"same commit built again", run("in_progress", ""), deployState{tag: "v2-abc1234", liveAt: now - 3600}, "building", true},
 		{"live long ago", run("completed", "success"), deployState{tag: "v2-abc1234", liveAt: now - 3600}, "live", false},
 		{"build failed", run("completed", "failure"), deployState{tag: "v1-old0000"}, "build_failed", true},
 		{"deploy failed, retrying", run("completed", "success"), deployState{tag: "v1-old0000", failedTag: "v2-abc1234"}, "deploy_failed", true},
@@ -56,6 +66,19 @@ func TestPipelineFollowsAPushToLive(t *testing.T) {
 		{run("completed", "success"), deployState{tag: "v41-old0000", deploying: "v42-abc1234", since: now}, "v42"},
 		{run("completed", "failure"), deployState{tag: "v41-old0000"}, ""},
 		{run("in_progress", ""), deployState{}, ""},
+		// The release is out while GitHub still counts the build as running: it is this
+		// build's own release, not the one before the next (Ride's v6 read "v7").
+		{run("in_progress", ""), deployState{tag: "v5-old0000", deploying: "v6-abc1234", since: now - 10}, "v6"},
+		{run("in_progress", ""), deployState{tag: "v6-abc1234", liveAt: now - 5}, "v6"},
+		{run("in_progress", ""), deployState{tag: "v5-old0000", latest: "v6-abc1234", latestAt: now - 10}, "v6"},
+		// The same commit built again makes a new release.
+		{run("in_progress", ""), deployState{tag: "v6-abc1234", liveAt: now - 900, latest: "v6-abc1234", latestAt: now - 950}, "v7"},
+		// A release not installed (waiting in line, or an older one put back) still has its number.
+		{run("in_progress", ""), deployState{tag: "v5-old0001", latest: "v8-old0000", latestAt: now - 900}, "v9"},
+		{run("completed", "success"), deployState{tag: "v5-old0001", latest: "v9-abc1234", latestAt: now - 70}, "v9"},
+		// An older build still running takes the next number, until its release is out.
+		{ahead("in_progress"), deployState{tag: "v5-old0001"}, "v7"},
+		{ahead("in_progress"), deployState{tag: "v5-old0001", latest: "v6-old0000", latestAt: now - 10}, "v7"},
 	}
 	for i, c := range versions {
 		if p, _ := pipelineFor("svc", c.rb, c.ds, now); p.Version != c.want {
