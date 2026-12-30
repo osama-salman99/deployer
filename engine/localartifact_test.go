@@ -3,11 +3,15 @@ package engine
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 func TestLocalArtifactOnlyUsesACopyMatchingTheReleaseChecksum(t *testing.T) {
@@ -122,5 +126,34 @@ func TestDeployStartsFromTheLocalJarBeforeTheUploadFinishes(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(tmp); string(b) != string(jar) {
 		t.Fatal("the download differs from the jar")
+	}
+}
+
+func TestLocalArtifactIsNotHeldUpByWhatIsNoBuild(t *testing.T) {
+	dir, want := t.TempDir(), strings.Repeat("ab", 32)
+	pipe, huge := filepath.Join(dir, "pipe.jar"), filepath.Join(dir, "huge.jar")
+	if err := syscall.Mkfifo(pipe, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(huge, nil, 0o644)
+	if err := os.Truncate(huge, maxLocalArtifact+1); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan string, 2)
+	go func() {
+		for _, src := range []string{pipe, huge} {
+			_, err := copyIfMatches(src, want, dir)
+			done <- fmt.Sprint(err)
+		}
+	}()
+	for _, src := range []string{pipe, huge} {
+		select {
+		case got := <-done:
+			if got != "not a build of ours: "+src {
+				t.Errorf("%s: %s", filepath.Base(src), got)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("still busy with %s", filepath.Base(src))
+		}
 	}
 }

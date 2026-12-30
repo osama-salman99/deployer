@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 )
 
 // The release builds run on this VPS (the build runner), so the jar a release
@@ -63,24 +64,29 @@ func localArtifact(repo, name, want, dir string) string {
 	return ""
 }
 
+// maxLocalArtifact is far above any build of ours, so that no file left there can fill the disk.
+const maxLocalArtifact = 1 << 30
+
 // copyIfMatches copies src to a temp file in dir, hashing as it goes, and keeps
 // the copy only if it hashes to want. It hashes the copy, not src, so a file that
 // changes underneath us cannot pass the check and then install something else.
 func copyIfMatches(src, want, dir string) (string, error) {
-	if fi, err := os.Lstat(src); err != nil || !fi.Mode().IsRegular() {
-		return "", fmt.Errorf("not a regular file: %s", src)
-	}
-	in, err := os.Open(src)
+	// Asked of the open file, not of the path: the builds can put something else there in between.
+	// Not waiting for a pipe's other end, nor following a link.
+	in, err := os.OpenFile(src, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return "", err
 	}
 	defer in.Close()
+	if fi, err := in.Stat(); err != nil || !fi.Mode().IsRegular() || fi.Size() > maxLocalArtifact {
+		return "", fmt.Errorf("not a build of ours: %s", src)
+	}
 	f, err := os.CreateTemp(dir, "deploy-*")
 	if err != nil {
 		return "", err
 	}
 	h := sha256.New()
-	_, err = io.Copy(io.MultiWriter(f, h), in)
+	_, err = io.Copy(io.MultiWriter(f, h), io.LimitReader(in, maxLocalArtifact))
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
