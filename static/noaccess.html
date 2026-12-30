@@ -5,7 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <!-- The page's own background, before anything else arrives, so iOS never shows a blank frame in the wrong colour while it opens. -->
-<style>html{background:#150D15}@media (prefers-color-scheme: light){html{background:#EBE0EB}}</style>
+<style>
+  /* Moved by a number, which only paints: a transform is lifted out of the page while it runs, and blinks on a tablet. */
+  @property --press { syntax:'<number>'; inherits:false; initial-value:1; }
+  @property --bright { syntax:'<number>'; inherits:false; initial-value:1; }html{background:#150D15}@media (prefers-color-scheme: light){html{background:#EBE0EB}}</style>
 <meta name="theme-color" content="#EBE0EB" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#150D15" media="(prefers-color-scheme: dark)">
 <title>No access – Deploy</title>
@@ -35,9 +38,9 @@
   h1 { font-size:28px; line-height:34px; font-weight:700; letter-spacing:.005em; color:var(--tint); }
   p { color:var(--soft); font-size:16px; line-height:1.4; }
   a.btn { margin-top:8px; min-height:44px; display:inline-flex; align-items:center; padding:0 22px; border-radius:999px;
-    background:var(--primary); color:var(--on-primary); font-weight:600; font-size:16px; text-decoration:none; transition:transform .11s cubic-bezier(.2,.8,.2,1), filter .11s cubic-bezier(.2,.8,.2,1); }
-  @media (hover: hover) and (pointer: fine) { a.btn:hover { filter:brightness(1.08); } }
-  a.btn:active { transform:scale(.97); filter:brightness(.92); }
+    background:var(--primary); color:var(--on-primary); font-weight:600; font-size:16px; text-decoration:none; scale:var(--press); filter:brightness(var(--bright)); transition:--press .11s cubic-bezier(.2,.8,.2,1), --bright .11s cubic-bezier(.2,.8,.2,1); }
+  @media (hover: hover) and (pointer: fine) { a.btn:hover:not(:active) { --bright:1.08; } }
+  a.btn:active { --press:.97; --bright:.92; }
   /* Big monitors and TVs: the page grows as a whole to fill the screen . Under zoom,
      vw and vh still measure the real screen, so any size taken straight from them is divided by --z. */
   html { --z: 1; }

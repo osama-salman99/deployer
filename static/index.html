@@ -106,6 +106,17 @@ document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>'
     --shadow-bar:inset 0 1px 0 rgba(255,255,255,.14), 0 1px 2px rgba(0,0,0,.4), 0 6px 14px rgba(0,0,0,.34), 0 16px 36px rgba(0,0,0,.3);
   }
 }
+/* What moves or fades does it by one of these numbers, never by transform or opacity itself. For as long as one of those runs,
+   the browser lifts the part out of the page, with whatever lies over it, and puts it all back at the end; on a tablet each new
+   drawing is missing for a frame or more, and parts blinked. A registered number only paints. Large parts that slide (one
+   app's page, a sheet, the tab pill) keep a drawing of their own for good instead. web/layers_test.go checks. */
+@property --press { syntax:'<number>'; inherits:false; initial-value:1; }
+@property --show { syntax:'<number>'; inherits:false; initial-value:1; }
+@property --bright { syntax:'<number>'; inherits:false; initial-value:1; }
+@property --grey-out { syntax:'<number>'; inherits:false; initial-value:0; }
+@property --turn { syntax:'<angle>'; inherits:false; initial-value:0deg; }
+@property --slide-x { syntax:'<length>'; inherits:false; initial-value:0px; }
+@property --slide-y { syntax:'<length>'; inherits:false; initial-value:0px; }
 *, *::before, *::after { box-sizing:border-box; margin:0; padding:0; }
 html { -webkit-text-size-adjust:100%; color:var(--ink); font-family:var(--sans); font-size:var(--t3); line-height:1.35; letter-spacing:-.022em;
   -webkit-font-smoothing:antialiased; -webkit-tap-highlight-color:transparent; }
@@ -140,8 +151,8 @@ svg.i { width:18px; height:18px; flex:none; fill:none; stroke:currentColor; stro
 }
 html.ios-app .top { padding-top:calc(14px + max(env(safe-area-inset-top), var(--safe-top-last, 0px)) + 1.75rem); }
 .top h1 { font-size:var(--t5); line-height:36px; font-weight:700; letter-spacing:.005em; color:var(--tint); }
-.chips { flex:1; min-width:0; display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; min-height:28px; transition:opacity var(--ms-quick) var(--ease); }
-.chips.kept { opacity:.5; }   /* the verdict of a kept copy, faint until Deploy answers */
+.chips { flex:1; min-width:0; display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; min-height:28px; opacity:var(--show); transition:--show var(--ms-quick) var(--ease); }
+.chips.kept { --show:.5; }   /* the verdict of a kept copy, faint until Deploy answers */
 
 main { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none; padding:16px 16px calc(var(--tabbar-room) + 12px);
   -webkit-mask-image:linear-gradient(transparent, #000 16px); mask-image:linear-gradient(transparent, #000 16px); }
@@ -157,7 +168,7 @@ main::-webkit-scrollbar { display:none; }
 .navpill { position:absolute; z-index:1; left:0; top:0; overflow:hidden; border-radius:999px; background:var(--primary); pointer-events:none; will-change:transform;
   transition:scale var(--ms-quick) var(--ease), background-color var(--ms-quick) var(--ease); }
 /* A copy of the tabs in the pill's own colour, held still while the pill moves over it. */
-.navink, .navink > div { position:absolute; left:0; top:0; }
+.navink, .navink > div { position:absolute; left:0; top:0; will-change:transform; }
 .navink { transition:opacity var(--ms-quick) var(--ease); }
 .navink > div { transition:scale var(--ms-quick) var(--ease); }
 .navink .navlink { color:var(--on-primary); }
@@ -203,6 +214,7 @@ main::-webkit-scrollbar { display:none; }
 #osmosis-ver { view-transition-name:tx-badge; }
 #conn { view-transition-name:tx-conn; }
 #toast { view-transition-name:tx-toast; }
+#main, #tline, #nav, #toast { will-change:transform; }   /* apart from the page for good: lifted out only as a tab opens, they blinked */
 ::view-transition-group(*) { animation:none; }
 ::view-transition-old(*) { display:none; }
 ::view-transition-new(*) { animation:none; mix-blend-mode:normal; }
@@ -230,8 +242,8 @@ main::-webkit-scrollbar { display:none; }
 /* ── the board: every app a dial ── */
 .board { display:flex; flex-wrap:wrap; justify-content:center; gap:var(--gap); --gap:8px; }
 .tile { width:calc((100% - (var(--cols, 4) - 1) * var(--gap)) / var(--cols, 4)); display:flex; flex-direction:column; align-items:center; padding:7px 0 6px; border-radius:var(--r3); --nl:15px;
-  background:var(--surface); box-shadow:var(--shadow); transition:transform var(--ms-press) var(--ease), background-color var(--ms-quick) var(--ease); min-width:0; }
-.tile:active { transform:scale(.96); }
+  background:var(--surface); box-shadow:var(--shadow); scale:var(--press); transition:--press var(--ms-press) var(--ease), background-color var(--ms-quick) var(--ease); min-width:0; }
+.tile:active { --press:.96; }
 /* A name is never cut and never touches the tile's sides: one too long for its tile takes a second line. Every tile keeps room for two, a short name
    in the middle of it, halfway between the icon and the version, so the names and versions of a row stay in line. */
 .tile .nm { display:grid; align-content:center; justify-content:center; width:100%; min-height:calc(2 * var(--nl)); padding:0 8px; font-size:var(--t2); line-height:var(--nl); font-weight:600; text-align:center;
@@ -247,7 +259,7 @@ main::-webkit-scrollbar { display:none; }
   /* Moved by the clock every frame; coming back after a while the clock has jumped, so it glides there instead. */
   transition:stroke-dashoffset var(--ms-slide) var(--ease); }
 .dial .ic { position:absolute; inset:5px; border-radius:50%; background:var(--well); display:grid; place-items:center; overflow:hidden;
-  font-size:var(--t4); font-weight:700; color:var(--soft); transition:opacity var(--ms-quick) var(--ease), filter var(--ms-quick) var(--ease); }
+  font-size:var(--t4); font-weight:700; color:var(--soft); opacity:var(--show); transition:--show var(--ms-quick) var(--ease), --grey-out var(--ms-quick) var(--ease); }
 .dial .ic img { width:28px; height:28px; display:block; }
 .dial .mk { position:absolute; top:-3px; right:-4px; width:22px; height:22px; border-radius:50%; display:grid; place-items:center;
   background:var(--t); color:var(--on-tone); font-size:var(--t2); font-weight:700; letter-spacing:0; font-family:var(--sans); }
@@ -258,9 +270,9 @@ main::-webkit-scrollbar { display:none; }
 .t-build .arc, .t-install .arc { stroke:var(--t); }
 .t-queue .tr { stroke:var(--t); stroke-dasharray:3 5.25; stroke-linecap:round; }
 .t-retry .tr, .t-failed .tr, .t-down .tr { stroke:var(--t); }
-.t-down .ic, .t-off .ic { opacity:.45; }
-.t-paused .ic, .t-off .ic { filter:grayscale(1); }
-.t-paused .ic { opacity:.7; }
+.t-down .ic, .t-off .ic { --show:.45; }
+.t-paused .ic, .t-off .ic { --grey-out:1; filter:grayscale(var(--grey-out)); }
+.t-paused .ic { --show:.7; }
 .t-off .nm, .t-paused .nm { color:var(--soft); }
 .blank .nm, .blank .vr { width:52px; height:11px; min-height:0; border-radius:999px; background:var(--well); margin:calc(var(--nl) - 5.5px) 0; }
 .blank .vr { width:34px; margin:2px 0 3px; }
@@ -316,14 +328,14 @@ main::-webkit-scrollbar { display:none; }
 
 /* ── buttons ── */
 .btn { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:44px; padding:0 20px; border-radius:999px; flex:none;
-  font-size:var(--t3); font-weight:600; letter-spacing:-.01em; white-space:nowrap; background:color-mix(in srgb, var(--tint) var(--fill), transparent); color:var(--on-fill); transition:transform var(--ms-press) var(--ease), filter var(--ms-press) var(--ease); }
+  font-size:var(--t3); font-weight:600; letter-spacing:-.01em; white-space:nowrap; background:color-mix(in srgb, var(--tint) var(--fill), transparent); color:var(--on-fill); scale:var(--press); filter:brightness(var(--bright)); transition:--press var(--ms-press) var(--ease), --bright var(--ms-press) var(--ease); }
 .btn svg.i { width:17px; height:17px; }
 .btn.primary { background:var(--primary); color:var(--on-primary); }
 .btn.redline { background:color-mix(in srgb, var(--red) var(--fill), transparent); color:var(--red); }
 .btn.red { background:var(--red); color:var(--on-tone); }
 .btn.small { min-height:36px; padding:0 14px; position:relative; }
 .btn.small::before { content:""; position:absolute; inset:-4px 0; }
-.btn:active { transform:scale(.97); filter:brightness(.92); }
+.btn:active { --press:.97; --bright:.92; }
 .btn.busy, .btn:disabled { opacity:.6; pointer-events:none; }
 .acts { display:flex; flex-wrap:wrap; gap:10px; }
 .err { display:flex; gap:7px; align-items:flex-start; color:var(--red); font-size:var(--t2); line-height:18px; letter-spacing:0; }
@@ -404,10 +416,10 @@ html.ios-app .pw { padding-top:calc(18px + max(env(safe-area-inset-top), var(--s
 .ph .row { display:flex; flex-wrap:wrap; justify-content:center; gap:8px 14px; align-items:center; }
 .trio { display:flex; justify-content:center; gap:clamp(8px, 3.4vw, 22px); }
 .rb { display:flex; flex-direction:column; align-items:center; gap:6px; width:74px; font-size:var(--t2); font-weight:600; letter-spacing:0; color:var(--ink); }
-.rb .o { width:56px; height:56px; border-radius:50%; display:grid; place-items:center; background:var(--raised); box-shadow:var(--shadow-raised); color:var(--ink); transition:transform var(--ms-press) var(--ease); }
+.rb .o { width:56px; height:56px; border-radius:50%; display:grid; place-items:center; background:var(--raised); box-shadow:var(--shadow-raised); color:var(--ink); scale:var(--press); transition:--press var(--ms-press) var(--ease); }
 .rb .o svg.i { width:24px; height:24px; }
 .rb.primary .o { background:var(--primary); color:var(--on-primary); }
-.rb:active .o { transform:scale(.93); }
+.rb:active .o { --press:.93; }
 .rb.busy { opacity:.6; pointer-events:none; } .rb.busy .o svg { animation:spin 1s linear infinite; }
 .rb:disabled { opacity:.45; pointer-events:none; }
 .blk { display:flex; flex-direction:column; gap:10px; }
@@ -426,8 +438,8 @@ html.ios-app .pw { padding-top:calc(18px + max(env(safe-area-inset-top), var(--s
 .rung .rh { display:flex; align-items:center; gap:12px; width:100%; min-height:58px; padding:8px 16px 8px 4px; transition:background-color var(--ms-press) var(--ease); text-align:left; }
 .rung.open .rh { background:var(--well); }
 .rung .end { flex:none; display:flex; align-items:center; gap:8px; align-self:flex-start; padding-top:4px; }
-.rung .end .chev { transform:rotate(90deg); }
-.rung.open .end .chev { transform:rotate(-90deg); }
+.rung .end .chev { --turn:90deg; }
+.rung.open .end .chev { --turn:-90deg; }
 button.rh:active { background:var(--well); }
 .rung .nd { width:48px; flex:none; display:grid; place-items:center; }
 .rung .nd i { position:relative; z-index:2; width:12px; height:12px; border-radius:50%; background:var(--mute); display:block; }
@@ -477,8 +489,8 @@ button.hit:active, a.hit:active { background:var(--well); }
 .it .sy svg.i { width:19px; height:19px; }
 .it .name { flex:1; min-width:0; font-weight:600; }
 .it .val { gap:6px; font-size:var(--t3); } .it .val.ok { color:var(--green); }
-.chev { width:8px; height:14px; flex:none; fill:none; stroke:var(--mute); stroke-width:2; stroke-linecap:round; stroke-linejoin:round; transition:transform var(--ms-quick) var(--ease); }
-.it.open .chev.turn { transform:rotate(90deg); }
+.chev { width:8px; height:14px; flex:none; fill:none; stroke:var(--mute); stroke-width:2; stroke-linecap:round; stroke-linejoin:round; rotate:var(--turn); transition:--turn var(--ms-quick) var(--ease); }
+.it.open .chev.turn { --turn:90deg; }
 .it .more { display:grid; grid-template-rows:0fr; transition:grid-template-rows var(--ms-slide) var(--ease), visibility 0s var(--ms-slide); visibility:hidden; }
 .it.open .more { grid-template-rows:1fr; visibility:visible; transition:grid-template-rows var(--ms-slide) var(--ease), visibility 0s; }
 .it .more > div { overflow:hidden; }
@@ -498,9 +510,9 @@ label.tog small { color:var(--soft); font-size:var(--t2); font-weight:400; lette
 input.sw { -webkit-appearance:none; appearance:none; width:51px; height:31px; border-radius:999px; background:var(--rail); position:relative; flex:none;
   cursor:pointer; transition:background-color var(--ms-quick) var(--ease); border:0; }
 input.sw::after { content:""; position:absolute; top:2px; left:2px; width:27px; height:27px; border-radius:50%; background:#fff;
-  box-shadow:0 2px 4px rgba(0,0,0,.2); transition:transform var(--ms-quick) var(--ease); }
+  box-shadow:0 2px 4px rgba(0,0,0,.2); translate:var(--slide-x) 0; transition:--slide-x var(--ms-quick) var(--ease); }
 input.sw:checked { background:var(--green); }
-input.sw:checked::after { transform:translateX(20px); }
+input.sw:checked::after { --slide-x:20px; }
 input.sw:disabled { opacity:.45; cursor:default; }
 .saveb { display:flex; gap:10px; justify-content:flex-end; position:sticky; bottom:calc(12px + env(safe-area-inset-bottom)); padding:10px 0 0; }
 .off { display:flex; flex-direction:column; align-items:center; gap:10px; padding-top:6px; }
@@ -508,7 +520,7 @@ input.sw:disabled { opacity:.45; cursor:default; }
 /* the back button sits by the thumb, above the version badge in the corner */
 .back { position:fixed; z-index:41; left:16px; bottom:calc(max(env(safe-area-inset-bottom), 10px) + 50px + var(--sink)); width:52px; height:52px; border-radius:50%;
   display:grid; place-items:center; background:var(--primary); color:var(--on-primary); box-shadow:0 2px 6px rgba(0,0,0,.14), 0 12px 28px -8px rgba(0,0,0,.45);
-  opacity:0; transform:scale(.9); transition:opacity var(--ms-quick) var(--ease), transform var(--ms-quick) var(--ease); pointer-events:none; }
+  opacity:0; transform:scale(.9); will-change:transform, opacity; transition:opacity var(--ms-quick) var(--ease), transform var(--ms-quick) var(--ease); pointer-events:none; }
 .back.on { opacity:1; transform:none; pointer-events:auto; }
 /* scrolled down the page, Back steps aside below the screen's edge so it never covers a row; scrolling up, or the top
    or the end of the page (which leaves room for it), brings it back */
@@ -532,7 +544,7 @@ input.sw:disabled { opacity:.45; cursor:default; }
 html.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px, var(--tabbar-room) - 36px) + 118px + var(--sink)); }
 
 /* sheets (adding an app) */
-.scrim { position:fixed; inset:0 0 var(--sink); z-index:50; background:var(--scrim); opacity:0; transition:opacity var(--ms-quick) var(--ease-out); }
+.scrim { position:fixed; inset:0 0 var(--sink); z-index:50; background:var(--scrim); opacity:0; will-change:opacity; transition:opacity var(--ms-quick) var(--ease-out); }
 .scrim.on { opacity:1; transition:opacity var(--ms-slide) var(--ease); }
 .sheet { position:fixed; left:0; right:0; bottom:var(--sink); z-index:51; margin:0 auto; width:min(100%, 640px); max-height:calc(94vh / var(--z, 1)); display:flex; flex-direction:column;
   background:var(--surface); border-radius:var(--r4) var(--r4) 0 0; box-shadow:var(--shadow-raised);
@@ -554,7 +566,7 @@ html.conn-on .toast { bottom:calc(max(env(safe-area-inset-bottom), 10px, var(--t
 @media (hover: hover) and (pointer: fine) {
   .tile:hover { background:color-mix(in srgb, var(--surface) 88%, var(--ink)); }
   .ent:hover, button.rh:hover, button.hit:hover, a.hit:hover { background:var(--well); }
-  .btn:hover { filter:brightness(1.06); }
+  .btn:hover:not(:active) { --bright:1.06; }
   .rb:hover .o { background:color-mix(in srgb, var(--raised) 88%, var(--ink)); }
   .back:hover { filter:brightness(1.08); }
   .rb.primary:hover .o { background:var(--primary); filter:brightness(1.08); }
@@ -892,11 +904,11 @@ html { --z: 1; }
   // The space around it comes and goes with it, so the rows below never step by the gap before they glide. The first card
   // of what needs the owner brings the whole list, and that list's gap, with it.
   function noneOf(el, side) {
-    var box = el.parentNode, gap = parseFloat(getComputedStyle(box).rowGap) || 0, o = { height: '0px', opacity: 0, paddingTop: '0px', paddingBottom: '0px' };
+    var box = el.parentNode, gap = parseFloat(getComputedStyle(box).rowGap) || 0, o = { height: '0px', '--show': 0, paddingTop: '0px', paddingBottom: '0px' };
     o[side] = -gap + 'px'; return o;
   }
   function fullOf(el, side) {
-    var cs = getComputedStyle(el), o = { height: el.offsetHeight + 'px', opacity: 1, paddingTop: cs.paddingTop, paddingBottom: cs.paddingBottom };
+    var cs = getComputedStyle(el), o = { height: el.offsetHeight + 'px', '--show': 1, paddingTop: cs.paddingTop, paddingBottom: cs.paddingBottom };
     o[side] = '0px'; return o;
   }
   function withList(el, how) {   // how: 0 shut, 1 open, from and to
@@ -905,19 +917,21 @@ html { --z: 1; }
     var g = -(parseFloat(getComputedStyle(box.parentNode).rowGap) || 0) + 'px';
     box.animate([{ marginBottom: how ? g : '0px' }, { marginBottom: how ? '0px' : g }], how ? IN : OUT);
   }
+  // They fade by --show, see the styles; the element follows it only while it moves.
   function unfold(el, side) {
     if (!el.animate) { return; }
-    if (still.matches) { el.animate([{ opacity: 0 }, { opacity: 1 }], OUT); return; }
+    el.style.opacity = 'var(--show)';
+    if (still.matches) { el.animate([{ '--show': 0 }, { '--show': 1 }], OUT).onfinish = function () { el.style.opacity = ''; }; return; }
     side = side || 'marginBottom'; withList(el, 1);
     var from = noneOf(el, side), to = fullOf(el, side);
     el.style.overflow = 'hidden';
-    el.animate([from, to], IN).onfinish = function () { el.style.overflow = ''; };
+    el.animate([from, to], IN).onfinish = function () { el.style.overflow = el.style.opacity = ''; };
   }
   function foldAway(el, side, then) {
     if (!still.matches) { withList(el, 0); }
     var from = fullOf(el, side), to = noneOf(el, side);
-    el.style.overflow = 'hidden'; el.style.pointerEvents = 'none';
-    el.animate(still.matches ? [{ opacity: 1 }, { opacity: 0 }] : [from, to], OUT).onfinish = function () { el.style.overflow = el.style.pointerEvents = ''; then(); };
+    el.style.overflow = 'hidden'; el.style.pointerEvents = 'none'; el.style.opacity = 'var(--show)';
+    el.animate(still.matches ? [{ '--show': 1 }, { '--show': 0 }] : [from, to], OUT).onfinish = function () { el.style.overflow = el.style.pointerEvents = el.style.opacity = ''; then(); };
   }
   function fold(el) {
     delete el.dataset.key; el.dataset.leaving = '1';
@@ -929,7 +943,7 @@ html { --z: 1; }
     var was = el._on === undefined ? !el.hidden : el._on;
     if (on === was) { return; }
     el._on = on;
-    if (on) { if (el.hidden) { el.hidden = false; if (calm) { unfold(el, 'marginTop'); } } else { el.getAnimations().forEach(function (a) { a.cancel(); }); el.style.overflow = el.style.pointerEvents = ''; } return; }
+    if (on) { if (el.hidden) { el.hidden = false; if (calm) { unfold(el, 'marginTop'); } } else { el.getAnimations().forEach(function (a) { a.cancel(); }); el.style.overflow = el.style.pointerEvents = el.style.opacity = ''; } return; }
     var end = function () { if (!el._on) { el.hidden = true; if (gone) { gone(); } } };
     if (!el.animate || !calm) { end(); return; }
     foldAway(el, 'marginTop', end);
